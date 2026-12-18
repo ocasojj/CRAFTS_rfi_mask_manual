@@ -23,6 +23,19 @@ class CellSelectionTests(unittest.TestCase):
         value.update(changes)
         return value
 
+    def test_local_profile_requests_cannot_escape_their_selection(self):
+        s = self.state
+        bounds = dict(c0=1, c1=3, r0=1, r1=3)
+        before = s.revision
+        for change in [dict(mode='time'), dict(mode='frequency'), dict(cells=None),
+                       dict(cells={**bounds, 'c1':4}), dict(cells={**bounds, 'r0':0})]:
+            with self.assertRaisesRegex(ValueError, '取谱'):
+                s.edit(self.payload(inspection_bounds=bounds, **change))
+            self.assertEqual(s.revision, before)
+        s.edit(self.payload(inspection_bounds=bounds, cells=bounds))
+        self.assertEqual(s.document.polarizations[0].boxes,[
+            {'frequency_mhz':[1301.,1302.], 'records':[1,3]}])
+
     def test_single_cell_including_first_and_last_exports_exactly_one_sample(self):
         for c,r in [(0,0),(1,1),(3,2)]:
             self.state.document=MaskDocument.empty(self.state.group)

@@ -103,11 +103,10 @@ input[type="range"] { accent-color: var(--accent); min-width: 90px; width: 132px
 .control-group { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; min-width: 0; }
 .control-group + .control-group { border-left: 1px solid var(--line); padding-left: 10px; }
 .group-label { color: var(--muted); font-size: 11px; margin-right: 2px; white-space: nowrap; }
-.view-choice { color: var(--muted); white-space: nowrap; }
-#viewMode { min-width: 133px; }
+
 .beam-choice { display: flex; align-items: center; gap: 5px; }
 .beam-choice:has(#beamSelect[hidden]) { display: none; }
-#beamSelect { min-width: 69px; }
+#beamSelect { min-width: 74px; }
 .check { display: inline-flex; gap: 5px; align-items: center; color: var(--muted); white-space: nowrap; }
 .control-group.option-controls { gap: 6px; padding: 5px 7px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
 .option-controls .group-label { color: var(--muted); margin: 0 3px; }
@@ -328,6 +327,64 @@ kbd { background:var(--surface); color:var(--muted); }
 #bandManual:not([hidden]) { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:5px; padding:0 0 5px; }
 #bandManual input { width:83px; max-width:22vw; padding:6px; border:1px solid var(--edge); border-radius:5px; color:var(--text); background:var(--control); }
 .band-grip:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+.review-row { display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin:8px 0 0; }
+.review-row select, .review-row button { min-height:30px; padding:4px 7px; font-size:12px; }
+.review-row select { flex:auto; min-width:0; }
+#reviewTime { font:11px ui-monospace,monospace; color:var(--muted); margin-top:7px; }
+#reviewStatus { color:var(--accent); font-weight:600; font-variant-numeric:tabular-nums; }
+#progress { width:100%; accent-color:var(--accent); height:6px; }
+#rangeControls { margin:0; flex:none; padding:3px 7px; border:1px solid var(--edge); border-radius:7px; background:var(--tint); }
+header:has(#rangeControls:not([hidden])) .coord { flex:1 1 370px; }
+header:has(#rangeControls:not([hidden])) .group { max-width:18vw; }
+@media(max-width:1300px) {
+ header:has(#rangeControls:not([hidden])) .group { display:none; }
+}
+@media(max-width:1050px) {
+ header:has(#rangeControls:not([hidden])) :is(.brand,.badge) {display:none}
+ #rangeControls {font-size:11px}
+}
+#rangeControls label { display:flex; gap:5px; align-items:center; }
+#colorInputs input { width:86px; min-width:48px; padding:5px; flex:1; }
+#colorInputs button { min-height:30px; }
+#colorInputs { display:flex; align-items:center; gap:6px; }
+#reviewProgress { font-variant-numeric:tabular-nums; color:var(--accent); }
+#reviewNotice { color:var(--accent); font-size:12px; margin-top:6px; }
+@media(max-width:1500px) {
+ .toolbar .toolbar-row { gap:4px 6px }
+ .toolbar .toolbar-row button, .toolbar .toolbar-row select { padding:5px 7px; min-height:32px }
+ .toolbar .control-group+.control-group { padding-left:6px }
+ .toolbar .toggle-card { padding:5px; }
+}
+/* Align native selects and buttons even when the operating system supplies different metrics. */
+.toolbar { --tool-height:36px; }
+.toolbar .entry-controls {
+  display:inline-grid; grid-template-columns:repeat(3,minmax(82px,1fr));
+  flex:none; gap:5px; font-variant-numeric:tabular-nums;
+}
+.toolbar .view-controls { flex-wrap:nowrap; }
+.toolbar .toolbar-primary :is(.view-controls,.entry-controls) :is(button,select),
+.toolbar #save, .toolbar .history-controls button, .toolbar #bandToggle, .toolbar #settingsToggle {
+  height:var(--tool-height); min-height:var(--tool-height); border-radius:7px;
+  padding-block:0; font-weight:550; font-size:13px; line-height:1.25;
+}
+.toolbar #settingsToggle,.toolbar .entry-controls button {
+  display:inline-flex; justify-content:center; align-items:center;
+}
+.toolbar .toolbar-primary :is(.view-controls,.entry-controls) select {
+  appearance:none; -webkit-appearance:none; padding-inline:11px 27px;
+  background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),
+                   linear-gradient(135deg,var(--muted) 50%,transparent 50%);
+  background-size:5px 5px; background-repeat:no-repeat;
+  background-position:calc(100% - 14px) 52%,calc(100% - 9px) 52%;
+  font-variant-numeric:tabular-nums;
+}
+.toolbar #viewMode { min-width:142px; }
+.toolbar #jumpFile { width:100%; min-width:0; text-align:center; text-align-last:center; }
+.toolbar .entry-controls button { padding-inline:8px; }
+@media(max-width:1500px) {
+  .toolbar { --tool-height:34px; }
+  .toolbar .entry-controls {grid-template-columns:repeat(3,minmax(80px,1fr));gap:4px}
+}
 </style>
 </head>
 <body>
@@ -335,6 +392,11 @@ kbd { background:var(--surface); color:var(--muted); }
   <div class="brand">CRAFTS <span>RFI 标注</span></div>
   <span id="badge" class="badge loading">starting</span>
   <div id="group" class="group">等待服务器…</div>
+      <div id="rangeControls" class="review-row" hidden>
+        <span id="reviewStatus"></span>
+        <label id="compareWrap"><input type="checkbox" id="compareAll" checked title="底部对比全时段，右侧对比全频带">叠加参考均值</label>
+        <button id="clearRange" title="取消选择或退出取谱（Esc）">退出</button>
+      </div>
   <div class="spacer"></div>
   <span class="coord" id="coord"><span id="coordMeta">移到图中查看采样值</span><span id="coordValues">—</span></span>
 
@@ -350,18 +412,19 @@ kbd { background:var(--surface); color:var(--muted); }
             <option value="single">Single beam</option>
           </select>
           <div class="beam-choice">
-            <label class="view-choice" for="beamSelect">波束</label>
+            <label class="sr-only" for="beamSelect">波束</label>
             <select id="beamSelect" aria-label="选择单个 beam" hidden></select>
           </div>
         </div>
         <div class="control-group entry-controls" aria-label="切换数据条目">
-          <button id="prev"><span>上一个</span><kbd id="key-previous" aria-hidden="true" hidden></kbd></button>
-          <button id="next"><span>下一个</span><kbd id="key-next" aria-hidden="true" hidden></kbd></button>
+          <button id="prev" aria-label="上一个 nfile" title="上一个 nfile"><span>上条</span><kbd id="key-previous" aria-hidden="true" hidden></kbd></button>
+          <select id="jumpFile" aria-label="跳到 nfile" title="跳到指定 nfile，✓ 表示已有保存文件"></select>
+          <button id="next" aria-label="下一个 nfile" title="下一个 nfile"><span>下条</span><kbd id="key-next" aria-hidden="true" hidden></kbd></button>
         </div>
         <div class="control-group option-controls" role="group" aria-label="显示与标记">
           <label class="toggle-card" title="控制瀑布图、频谱和全频带均值的自动 mask。"><input id="applyAuto" type="checkbox" aria-label="使用自动 mask" aria-keyshortcuts="A" checked><span>使用自动 mask</span><kbd id="key-applyAuto" aria-hidden="true"></kbd></label>
           <label class="toggle-card" title="仅控制自动标记的覆盖层显示，需要先启用自动 mask。"><input id="showAuto" type="checkbox" aria-label="显示自动标记" aria-keyshortcuts="V" checked><span>显示自动标记</span><kbd id="key-showAuto" aria-hidden="true"></kbd></label>
-          <label class="toggle-card scope-toggle" title="开启后，手动标记同时作用于 Pol 0 和 Pol 1；不会改变已有标记。"><input id="both" type="checkbox" aria-label="双偏振" aria-keyshortcuts="P"><span>双偏振</span><kbd id="key-both" aria-hidden="true"></kbd></label>
+          <label class="toggle-card scope-toggle" title="标记或框删同时作用于两个偏振。移动只影响选中的标记。"><input id="both" type="checkbox" aria-label="双偏振" aria-keyshortcuts="P"><span>双偏振</span><kbd id="key-both" aria-hidden="true"></kbd></label>
         </div>
         <div class="control-group save-controls">
           <button id="save" class="primary"><span>保存</span><kbd id="key-save" aria-hidden="true" hidden></kbd></button>
@@ -372,17 +435,19 @@ kbd { background:var(--surface); color:var(--muted); }
           <button id="toolFrequency" data-mode="frequency" class="active"><span>频率</span><kbd id="key-frequency" aria-hidden="true" hidden></kbd></button>
           <button id="toolTime" data-mode="time"><span>时间</span><kbd id="key-time" aria-hidden="true" hidden></kbd></button>
           <button id="toolBox" data-mode="box"><span>矩形</span><kbd id="key-box" aria-hidden="true" hidden></kbd></button>
-          <button id="toolDelete" data-mode="delete"><span>删除</span><kbd id="key-delete" aria-hidden="true" hidden></kbd></button>
-          <button id="toolPan" data-mode="pan"><span>平移</span><kbd id="key-pan" aria-hidden="true" hidden></kbd></button>
+          <button id="toolInspect" data-mode="inspect" title="在瀑布图单击或框选，查看局部平均谱"><span>取谱</span><kbd id="key-inspect" hidden></kbd></button>
+          <button id="toolSelect" data-mode="select" title="单击选择，重复单击轮选。拖动或用方向键移动标记"><span>移动</span><kbd id="key-select" hidden></kbd></button>
+          <button id="toolDelete" data-mode="delete" title="拖选取消相交的整块手动标记。单 beam 下只作用于当前 beam"><span>框删</span><kbd id="key-delete" aria-hidden="true" hidden></kbd></button>
+          <button id="toolPan" data-mode="pan" title="平移视图，不改变标记"><span>平移</span><kbd id="key-pan" aria-hidden="true" hidden></kbd></button>
         </div>
         <div class="control-group history-controls" aria-label="编辑与视图恢复">
           <button id="undo"><span>撤销</span><kbd id="key-undo" aria-hidden="true" hidden></kbd></button>
-          <button id="revert"><span>恢复已保存</span><kbd id="key-revert" aria-hidden="true" hidden></kbd></button>
-          <button id="viewBack" disabled title="返回上一次缩放或平移的范围，不撤销 mask"><span>返回视图</span><kbd id="key-viewBack" aria-hidden="true" hidden></kbd></button>
-          <button id="reset"><span>重置视图</span><kbd id="key-reset" aria-hidden="true" hidden></kbd></button>
+          <button id="revert" title="恢复上次保存的标记，舍弃当前修改"><span>恢复</span><kbd id="key-revert" aria-hidden="true" hidden></kbd></button>
+          <button id="viewBack" disabled title="返回上一次缩放或平移的范围，不撤销 mask"><span>返回</span><kbd id="key-viewBack" aria-hidden="true" hidden></kbd></button>
+          <button id="reset" title="重置视图至完整频段和时间范围"><span>重置</span><kbd id="key-reset" aria-hidden="true" hidden></kbd></button>
         </div>
         <span id="modeHint" class="sr-only" aria-live="polite">当前模式：频率标记</span>
-        <button id="bandToggle" type="button" aria-pressed="true" aria-controls="band0 band1">全频带均值</button>
+        <button id="bandToggle" type="button" aria-pressed="true" aria-controls="band0 band1" title="显示或隐藏右侧时间谱">侧图</button>
         <details id="displayOptions" class="display-options">
           <summary id="settingsToggle">设置 <kbd id="key-settings" aria-hidden="true"></kbd></summary>
           <div class="display-popover">
@@ -394,12 +459,22 @@ kbd { background:var(--surface); color:var(--muted); }
             </div>
             <div id="displayPane" role="tabpanel" aria-labelledby="displayTab">
               <div class="settings-group">
+                <label class="setting-check"><input id="median" type="checkbox">频谱减去各自中位数</label>
+                <label class="setting-check"><input id="elapsedAxis" type="checkbox" checked>时间谱显示秒数</label>
+                <div id="colorInputs" class="setting-row">
+                  <select id="colorTarget" aria-label="色阶偏振"><option value="0">Pol 0</option><option value="1">Pol 1</option><option value="both">双偏振</option></select>
+                  <input type="number" step="any" id="colorLow" placeholder="下限 K" aria-label="色阶下限 K">
+                  <input type="number" step="any" id="colorHigh" placeholder="上限 K" aria-label="色阶上限 K">
+                  <button id="setColor">应用</button>
+                </div>
+              </div>
+              <div class="settings-group">
                 <label class="setting-check" title="用未标记的有效样本调整显示范围，手动固定值优先。"><input id="followMask" type="checkbox" checked>随 mask 调整显示范围</label>
                 <div class="setting-row">
                   <span class="setting-label" id="waterfallScaleLabel">瀑布图色阶</span>
                   <div class="setting-controls" role="group" aria-labelledby="waterfallScaleLabel">
                     <button id="contrast"><span id="contrastLabel">对比度 1/4</span><kbd id="key-contrast" aria-hidden="true" hidden></kbd></button>
-                    <button id="colorAuto" title="恢复两个偏振的自动色标"><span>恢复自动</span><kbd id="key-colorAuto" aria-hidden="true" hidden></kbd></button>
+                    <button id="colorAuto" title="恢复两个偏振的自动色标。拖动色标箭头可独立调整，选中后用上下键微调。"><span>恢复自动</span><kbd id="key-colorAuto" aria-hidden="true" hidden></kbd></button>
                   </div>
                 </div>
                 <div class="setting-row">
@@ -428,6 +503,11 @@ kbd { background:var(--surface); color:var(--muted); }
             </div>
             <div id="markPane" role="tabpanel" aria-labelledby="markTab" hidden>
               <div class="settings-group">
+                <label class="setting-check"><input id="advance" type="checkbox">保存后进入下一条</label>
+                <label class="setting-check"><input id="showManual" type="checkbox" checked>显示手动标记 <kbd id="key-manual"></kbd></label>
+                <label class="setting-check" title="在 19-beam Mean 中先排除各 beam 的人工标记。切换文件或进入单 beam 后关闭。"><input id="manualMean" type="checkbox">Mean 按各 beam 人工 mask 过滤</label>
+              </div>
+              <div class="settings-group">
                 <div class="setting-row">
                   <span id="zoomLabel">拖选放大</span>
                   <div class="setting-controls" role="group" aria-labelledby="zoomLabel">
@@ -454,6 +534,7 @@ kbd { background:var(--surface); color:var(--muted); }
             </div>
             <div id="layoutPane" role="tabpanel" aria-labelledby="layoutTab" hidden>
               <div class="settings-group">
+                <label class="setting-check"><input type="checkbox" id="showTimer">显示标注计时</label>
                 <div class="setting-row">
                   <label for="spectrumShare">底部频谱高度</label>
                   <div class="setting-slider"><input id="spectrumShare" type="range" min="18" max="40" step="1" value="24"><output id="spectrumShareValue" for="spectrumShare">24%</output></div>
@@ -530,12 +611,21 @@ kbd { background:var(--surface); color:var(--muted); }
   <aside id="taskSidebar" class="side" aria-label="任务状态和日志">
     <section>
       <div class="section-heading">当前任务</div>
+      <div id="reviewTime" hidden></div>
+      <div class="review-row">
+        <select id="gradeBeam" aria-label="质量评级 beam"></select>
+        <select id="grade" aria-label="文件质量" title="质量等级独立于样本 mask"><option value="0">0 · 正常</option><option value="1">1 · 需复核</option><option value="2">2 · 不可用</option></select>
+      </div>
+      <div id="reviewNotice" hidden></div>
+      <div id="reviewProgress" hidden></div>
+      <progress id="progress" hidden max="19"></progress>
       <div id="summary" class="status">连接服务器中…</div>
       <div id="autoMaskStatus" class="sr-only" aria-live="polite">自动 mask 已启用</div>
     </section>
     <section>
       <div class="legend">
-        <span class="swatch" style="background:var(--manual)"></span><span>手动 mask（仅此内容会保存）</span>
+        <span class="swatch" style="background:var(--manual)"></span><span>公共标记</span>
+        <span id="privateSample" class="swatch" style="background:#2389e0;border:1px dashed #c0efff" hidden></span><span id="privateLegend" hidden></span>
         <span class="swatch" style="background:var(--auto)"></span><span>OneChannel ∪ SAT1380 自动 mask</span>
         <span class="swatch" style="background:var(--invalid)"></span><span id="invalidLegend">19 beams 均无有效值（NaN，不是负值）</span>
       </div>
@@ -585,8 +675,11 @@ const SHORTCUTS=[
   {id:'frequency',label:'频率标记',key:'f',control:'toolFrequency',section:'标记工具'},
   {id:'time',label:'时间标记',key:'t',control:'toolTime',section:'标记工具'},
   {id:'box',label:'矩形标记',key:'b',control:'toolBox',section:'标记工具'},
-  {id:'delete',label:'删除标记',key:'d',control:'toolDelete',section:'标记工具'},
-  {id:'pan',label:'平移',key:'g',control:'toolPan',section:'标记工具'},
+  {id:'inspect',label:'取谱',key:'w',control:'toolInspect',section:'标记工具'},
+  {id:'select',label:'移动标记',key:'e',control:'toolSelect',section:'标记工具'},
+  {id:'manual',label:'显示手动标记',key:'m',control:'showManual',toggle:true,section:'显示与视图'},
+  {id:'delete',label:'框删标记',key:'d',control:'toolDelete',section:'标记工具'},
+  {id:'pan',label:'平移视图',key:'g',control:'toolPan',section:'标记工具'},
   {id:'both',label:'双偏振',key:'p',control:'both',toggle:true,section:'标记工具'},
   {id:'undo',label:'撤销',key:'u',control:'undo',section:'标记工具'},
   {id:'revert',label:'恢复已保存标记',key:'',control:'revert',section:'标记工具'},
@@ -682,9 +775,19 @@ function initShortcuts(){
   try{
     const saved=JSON.parse(localStorage.getItem(SHORTCUT_STORAGE)||'{}');
     if(!saved||typeof saved!=='object'||Array.isArray(saved))throw Error('invalid shortcut settings');
-    const candidate=Object.fromEntries(SHORTCUTS.map(a=>[a.id,saved[a.id]??a.key])),used=new Set();
+    // Existing custom bindings take precedence over defaults added in this release.
+    const assigned=new Set(SHORTCUTS.map(a=>saved[a.id]).filter(Boolean));
+    const unbound=[];
+    const candidate=Object.fromEntries(SHORTCUTS.map(a=>{
+      if(saved[a.id]===undefined&&['inspect','select','manual'].includes(a.id)&&assigned.has(a.key)){
+        unbound.push(a.label);
+        return [a.id,''];
+      }
+      return [a.id,saved[a.id]??a.key];
+    })),used=new Set();
     for(const binding of Object.values(candidate)){if(!validShortcut(binding)||binding&&used.has(binding))throw Error('invalid shortcut settings');if(binding)used.add(binding)}
     keyBindings=candidate;
+    if(unbound.length)shortcutMessage('已保留原快捷键，以下新功能可另行绑定：'+unbound.join('、'));
   }catch{shortcutMessage('原快捷键设置无效，已恢复默认。',true)}
   let section='';
   for(const item of SHORTCUTS){
@@ -725,9 +828,22 @@ function drawColorbar(ctx,p,pol){
   }
   const x=p.x+p.w+13*p.dpr,w=12*p.dpr,g=ctx.createLinearGradient(0,p.y+p.h,0,p.y);g.addColorStop(0,'rgb(68,1,84)');g.addColorStop(.25,'rgb(59,82,139)');g.addColorStop(.5,'rgb(33,145,140)');g.addColorStop(.75,'rgb(92,200,99)');g.addColorStop(1,'rgb(253,231,37)');ctx.fillStyle=g;ctx.fillRect(x,p.y,w,p.h);ctx.strokeStyle=chart.frame;ctx.strokeRect(x,p.y,w,p.h);const {base,selected}=colorbarValues(pol),[lo,hi]=selected,mid=(lo+hi)/2;ctx.fillStyle=chart.ink;ctx.font=`${10*p.dpr}px system-ui`;ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillText(nice(hi,3),x+w+5*p.dpr,p.y);ctx.fillText(nice(mid,3),x+w+5*p.dpr,p.y+p.h/2);ctx.fillText(nice(lo,3),x+w+5*p.dpr,p.y+p.h);ctx.textBaseline='top';ctx.fillText('K',x,p.y+3*p.dpr);for(const [value,color] of [[hi,'#fff2a8'],[lo,'#7edcff']]){const y=Math.max(p.y,Math.min(p.y+p.h,colorbarY(p,value,base)));ctx.beginPath();ctx.moveTo(x-2*p.dpr,y);ctx.lineTo(x-11*p.dpr,y-6*p.dpr);ctx.lineTo(x-11*p.dpr,y+6*p.dpr);ctx.closePath();ctx.fillStyle=color;ctx.fill();ctx.strokeStyle='#071018';ctx.lineWidth=p.dpr;ctx.stroke()}}
 function colorbarHit(c,event,pol){if(app.noScaleSamples?.[pol]&&!app.colorRanges[pol])return null;const r=c.getBoundingClientRect(),p=plotRect(c),sx=c.width/r.width,sy=c.height/r.height,x=(event.clientX-r.left)*sx,y=(event.clientY-r.top)*sy,barX=p.x+p.w+13*p.dpr,barW=12*p.dpr;if(x<barX-15*p.dpr||x>barX+barW+3*p.dpr||y<p.y-8*p.dpr||y>p.y+p.h+8*p.dpr)return null;const {base,selected}=colorbarValues(pol),loY=colorbarY(p,selected[0],base),hiY=colorbarY(p,selected[1],base);return{handle:Math.abs(y-loY)<Math.abs(y-hiY)?'lo':'hi',base:[...base]}}
-function activeManualLayers(pol){const layers=[app.state.document.polarizations[pol]];if(app.state.view_mode==='single'){const specific=app.state.document.beam_polarizations?.[app.state.selected_beam]?.[pol];if(specific)layers.push(specific)}return layers}
-// A solid line pins the measured coordinate on the source plot. The same hue
-// and a distinct dash pattern identify its projection on the waterfalls.
+// A shared region remains public on every beam except those explicitly excluded.
+function regionsForDrawing(pol){
+  if(!$('#showManual').checked||!app.grid)return [];
+  const doc=app.state.document,beam=isSingle()?app.state.selected_beam:null;
+  let cache=review.overlays;
+  if(!cache||cache.doc!==doc||cache.grid!==app.grid||cache.beam!==beam){
+    cache=review.overlays={doc,grid:app.grid,beam,panels:[]};
+  }
+  if(!cache.panels[pol]){
+    cache.panels[pol]=visibleRegions(pol).reverse().map(item=>({
+      privateLayer:item.scope===beam,bounds:regionCells(item)
+    }));
+  }
+  return cache.panels[pol];
+}
+
 function drawCoordinateGuide(ctx,p,axis,position,projected){
   const frequency=axis==='frequency';
   const ink=projected?(frequency?'#e4b6ff':'#86ffe1'):(frequency?chart.frequencyGuide:chart.recordGuide);
@@ -752,8 +868,213 @@ function drawReference(ctx,p,projected){
 function spectrumTick(v,step){const a=Math.abs(v);if(a>=10000||a>0&&a<.0001)return v.toExponential(2);const digits=Number.isFinite(step)&&step>0?Math.max(0,Math.min(5,-Math.floor(Math.log10(step)))):2;return v.toFixed(digits)}
 function quantile(sorted,q){if(sorted.length===1)return sorted[0];const position=(sorted.length-1)*q,index=Math.floor(position),fraction=position-index;return sorted[index]+(sorted[Math.min(index+1,sorted.length-1)]-sorted[index])*fraction}
 function spectrumYLimits(sorted,mode){let lo,hi;if(mode==='full'){lo=sorted[0];hi=sorted[sorted.length-1]}else if(mode==='percentile'){lo=quantile(sorted,.005);hi=quantile(sorted,.995)}else{const q1=quantile(sorted,.25),q3=quantile(sorted,.75),iqr=q3-q1,strong=mode==='strong',fence=strong?1.5:2.5,tail=strong?.02:.01;lo=Math.max(quantile(sorted,tail),q1-fence*iqr);hi=Math.min(quantile(sorted,1-tail),q3+fence*iqr)}if(!(hi>lo)){const centre=Number.isFinite(lo)?lo:0,span=Math.max(1,Math.abs(centre)*.05);return[centre-span,centre+span]}const margin=(hi-lo)*.08;return[lo-margin,hi+margin]}
-function drawSpectrumAxis(ctx,p,h,lo=null,hi=null){ctx.strokeStyle=chart.frame;ctx.lineWidth=p.dpr;ctx.strokeRect(p.x,p.y,p.w,p.h);ctx.font=`${11*p.dpr}px system-ui`;ctx.fillStyle=chart.ink;ctx.textAlign='center';ctx.textBaseline='top';for(let i=0;i<=5;i++){const x=p.x+p.w*i/5,f=app.view.f0+(app.view.f1-app.view.f0)*i/5;ctx.beginPath();ctx.moveTo(x,p.y);ctx.lineTo(x,p.y+p.h);ctx.strokeStyle=i===0||i===5?chart.frame:chart.grid;ctx.stroke();ctx.fillText(frequencyTick(f),x,p.y+p.h+5*p.dpr)}if(lo!==null&&hi!==null){ctx.textAlign='right';ctx.textBaseline='middle';for(let i=0;i<=4;i++){const y=p.y+p.h*i/4,v=hi-(hi-lo)*i/4;ctx.fillText(spectrumTick(v,(hi-lo)/4),p.x-7*p.dpr,y);ctx.beginPath();ctx.strokeStyle=chart.grid;ctx.moveTo(p.x,y);ctx.lineTo(p.x+p.w,y);ctx.stroke()}ctx.save();ctx.translate(13*p.dpr,p.y+p.h/2);ctx.rotate(-Math.PI/2);ctx.textAlign='center';ctx.fillText('Mean (K)',0,0);ctx.restore()}ctx.textAlign='center';ctx.textBaseline='bottom';ctx.fillText('Frequency (MHz)',p.x+p.w/2,h-1*p.dpr)}
+function drawSpectrumAxis(ctx,p,h,lo=null,hi=null){ctx.strokeStyle=chart.frame;ctx.lineWidth=p.dpr;ctx.strokeRect(p.x,p.y,p.w,p.h);ctx.font=`${11*p.dpr}px system-ui`;ctx.fillStyle=chart.ink;ctx.textAlign='center';ctx.textBaseline='top';for(let i=0;i<=5;i++){const x=p.x+p.w*i/5,f=app.view.f0+(app.view.f1-app.view.f0)*i/5;ctx.beginPath();ctx.moveTo(x,p.y);ctx.lineTo(x,p.y+p.h);ctx.strokeStyle=i===0||i===5?chart.frame:chart.grid;ctx.stroke();ctx.fillText(frequencyTick(f),x,p.y+p.h+5*p.dpr)}if(lo!==null&&hi!==null){ctx.textAlign='right';ctx.textBaseline='middle';for(let i=0;i<=4;i++){const y=p.y+p.h*i/4,v=hi-(hi-lo)*i/4;ctx.fillText(spectrumTick(v,(hi-lo)/4),p.x-7*p.dpr,y);ctx.beginPath();ctx.strokeStyle=chart.grid;ctx.moveTo(p.x,y);ctx.lineTo(p.x+p.w,y);ctx.stroke()}ctx.save();ctx.translate(13*p.dpr,p.y+p.h/2);ctx.rotate(-Math.PI/2);ctx.textAlign='center';ctx.fillText($('#median').checked?'Δ Mean (K)':'Mean (K)',0,0);ctx.restore()}ctx.textAlign='center';ctx.textBaseline='bottom';ctx.fillText('Frequency (MHz)',p.x+p.w/2,h-1*p.dpr)}
 const app={state:null,mode:'frequency',contrast:0,autoWidth:1,imageScaleIndex:2,spectrumYMode:'strong',view:null,drag:null,colorDrag:null,colorRanges:[null,null],autoLimits:[[0,1],[0,1]],renderSeq:0,spectrumRevision:-1,images:[null,null],imageViews:[null,null],imageKeys:[null,null],imageQuality:[null,null],limits:[[0,1],[0,1]],spectrumData:null,meanSpectrum:null,referenceFrequency:null,dataEpoch:0,history:[],framePending:false,renderPending:false,renderRunning:false,renderTimer:null,settleTimer:null,renderQuality:'final',lastRenderStart:0,controllers:[],wheelActive:false,scopePending:false,scopeRequest:0,spectrumRequest:0,spectrumInFlight:false,spectrumPending:false,spectrumKey:null,sidebarUserChoice:false};
+
+// Inspection and selection are transient. Only edits cross the save boundary.
+const review={range:null,anchor:null,picked:null,working:false,clock:0,fileTime:0,beamTime:0,
+  centered:new WeakMap(),saveScope:null,options:''};
+function isSingle(){return app.state?.view_mode==='single'}
+function elapsedLabel(seconds){
+  return Math.floor(seconds/60)+':'+String(Math.floor(seconds%60)).padStart(2,'0');
+}
+function syncReview(s,newGroup,newScope){
+  const timing=$('#showTimer').checked&&s.ready&&!s.busy&&!document.hidden;
+  const now=timing?performance.now():0,dt=timing&&review.clock?Math.min(2,(now-review.clock)/1000):0;
+  review.clock=now;
+  if(newGroup)review.fileTime=0;
+  if(newScope){review.beamTime=0;review.picked=null;review.range=null;review.anchor=null;review.color=null;updateReviewBar()}
+  if(timing){
+    review.fileTime+=dt;review.beamTime+=dt;
+  }
+  if(timing)$('#reviewTime').textContent='nfile '+elapsedLabel(review.fileTime)+'  ·  '+(isSingle()?s.selected_beam:'Mean')+' '+elapsedLabel(review.beamTime);
+  const signature=JSON.stringify([s.groups,s.group.beams]);
+  if(signature!==review.options){
+    review.options=signature;
+    function fill(id,items){
+      const el=$(id),old=el.value;
+      el.replaceChildren(...items.map(([v,t])=>{const o=document.createElement('option');o.value=v;o.textContent=t;return o}));
+      el.value=old||items[0]?.[0]||'';
+    }
+    fill('#jumpFile',(s.groups||[]).map((g,i)=>[String(i),g.serial+(g.done?' ✓':'')]));
+    fill('#gradeBeam',(s.group.beams||[]).map(b=>[b,b]));
+  }
+  $('#jumpFile').value=String(s.index);
+  $('#gradeBeam').disabled=isSingle()||!s.ready||s.busy;
+  if(isSingle())$('#gradeBeam').value=s.selected_beam;
+  $('#grade').disabled=!s.ready||s.busy;
+  syncGrade();
+  $('#manualMean').disabled=isSingle()||s.busy||app.navigationPending;
+  $('#manualMean').checked=!!s.manual_mean;
+  $('#privateSample').hidden=$('#privateLegend').hidden=!isSingle();
+  $('#privateLegend').textContent=s.selected_beam+' 专属标记 · 虚线';
+  const msg=s.mean_pending?'正在重算逐 beam 均值…':s.manual_mean?'已按各 beam 人工 mask 过滤':'';
+  $('#reviewNotice').textContent=msg;$('#reviewNotice').hidden=!msg;
+  $('#badge').textContent=s.mean_pending?'重算中':s.phase==='ready'?(s.dirty?'未保存':s.groups?.[s.index]?.done?'已载入':'就绪'):s.phase;
+  const active=s.busy&&['loading','saving'].includes(s.phase);
+  if(s.phase==='saving'&&!$('#saveConfirm').hidden)$('#confirmSave').textContent='正在保存 '+(s.progress||0)+' / 19';
+  $('#progress').hidden=$('#reviewProgress').hidden=!active;
+  if(active){
+    $('#progress').value=s.progress||0;
+    $('#reviewProgress').textContent=(s.phase==='saving'?'保存':'载入')+' '+(s.progress||0)+' / 19';
+  }
+}
+function syncGrade(){
+  $('#grade').value=String(app.state?.document?.beam_quality_labels?.[$('#gradeBeam').value]??0);
+}
+function updateReviewBar(){
+  const r=review.range,p=review.picked;
+  for(const c of [$('#band0'),$('#band1')])c.title=r?'竖拖仅标记选区内的时间和频率，Shift + 拖动放大':'单击定位，竖拖标记全频带时间，Shift + 拖动放大';
+  $('#spectrum').title=r?'横拖仅标记选区内的频率和时间，Alt + 拖动放大':'单击定位，横拖标记全时段频率，Alt + 拖动放大';
+  const deleting=app.mode==='delete'&&!r;
+  $('#rangeControls').hidden=!r&&!p&&!deleting;
+  $('#clearRange').hidden=deleting;
+  $('#compareWrap').hidden=!r;
+  $('#clearRange').textContent=p?'取消':'退出';
+  let text=deleting?'框删相交整块 · '+(isSingle()?'仅 '+app.state.selected_beam:'公共层')+($('#both').checked?' · 双偏振':' · 当前偏振'):'';
+  if(r)text='局部谱 · Record '+r.r0+'–'+(r.r1-1)+' · channel '+r.c0+'–'+(r.c1-1);
+  if(p){
+    const scope=p.scope==='global'?'公共':p.scope==='shared'?'公共（有例外）':p.scope+' 专属';
+    text='Pol '+p.pol+' · '+scope+(isSingle()&&p.scope!==app.state.selected_beam?' · 仅移动 '+app.state.selected_beam:'')+' · 拖动或方向键移动';
+  }
+  $('#reviewStatus').textContent=text;
+}
+function inspectCells(cells){
+  if(!cells&&app.mode==='inspect')setMode(review.previousTool||'frequency');
+  review.range=cells;review.picked=null;review.anchor=cells?.r0;
+  app.spectrumKey=null;app.spectrumDrawCache=null;app.spectrumRequest++;
+  updateReviewBar();refreshRecordCard();requestLocalDraw();pollSpectrum();
+}
+function inspectRecord(r,extend){
+  const first=extend&&review.anchor!=null?review.anchor:r;
+  inspectCells({c0:0,c1:app.grid.frequency.length,r0:Math.min(first,r),r1:Math.max(first,r)+1});
+  review.anchor=first;
+}
+function inspectKey(){
+  const r=review.range;
+  return r?[r.c0,r.c1,r.r0,r.r1].join(','):'';
+}
+function inspectionReady(data){
+  return !review.range||!!(data?.inspection&&data.inspectKey===inspectKey()&&!data.updating&&
+    data.content_revision===app.state.mask_epoch&&data.apply_auto===$('#applyAuto').checked);
+}
+function displayCurve(values){
+  if(!$('#median').checked||!values?.length)return values;
+  if(!review.centered.has(values)){
+    const valid=values.filter(Number.isFinite).sort((a,b)=>a-b);
+    const offset=valid.length?quantile(valid,.5):0;
+    review.centered.set(values,values.map(v=>Number.isFinite(v)?v-offset:null));
+  }
+  return review.centered.get(values);
+}
+function visibleRegions(pol){
+  const doc=app.state.document,beam=app.state.selected_beam,items=[];
+  function add(layer,scope){
+    for(const kind of ['frequency_ranges_mhz','time_ranges_records','boxes'])
+      (layer?.[kind]||[]).forEach((geometry,index)=>items.push({scope,kind,pol,geometry,index}));
+  }
+  if(isSingle())add(doc.beam_polarizations?.[beam]?.[pol],beam);
+  (doc.shared_regions||[]).forEach((r,index)=>{
+    if(r.pol===pol&&(!isSingle()||!r.excluded_beams.includes(beam)))items.push({...r,scope:'shared',index});
+  });
+  add(doc.polarizations[pol],'global');
+  return items;
+}
+function regionCells(item){
+  const {kind,geometry:g}=item,f=app.grid.frequency;
+  const span=kind==='boxes'?g.frequency_mhz:kind==='frequency_ranges_mhz'?g:null;
+  const [r0,r1]=kind==='boxes'?g.records:kind==='time_ranges_records'?g:[0,app.state.shape[0]];
+  return {r0,r1,c0:span?lowerBound(f,span[0]):0,c1:span?lowerBound(f,span[1],true):f.length};
+}
+function hitRegions(pol,cell){
+  if(!$('#showManual').checked)return [];
+  return visibleRegions(pol).filter(item=>{
+    const b=regionCells(item);
+    return b.r0<=cell.r&&cell.r<b.r1&&b.c0<=cell.c&&cell.c<b.c1;
+  });
+}
+
+function pickRegion(pol,cell){
+  if(!$('#showManual').checked){toast('请先显示手动标记');return}
+  const hits=hitRegions(pol,cell);
+  const p=review.picked;
+  const i=p?hits.findIndex(x=>x.pol===p.pol&&x.scope===p.scope&&x.kind===p.kind&&x.index===p.index):-1;
+  review.picked=hits.length?hits[(i+1)%hits.length]:null;
+  updateReviewBar();requestLocalDraw();
+}
+async function moveRegion(dx,dy){
+  const p=review.picked;
+  if(!p||review.working||app.state.busy)return;
+  review.working=true;
+  try{
+    const d=await action({action:'region',...selectionContext(),...p,operation:'move',dx,dy});
+    const s=d.selection;
+    review.picked=s?visibleRegions(s.pol).find(x=>x.kind===s.kind&&x.scope===s.scope&&JSON.stringify(x.geometry)===JSON.stringify(s.geometry)):null;
+    updateReviewBar();requestLocalDraw();
+  }catch{}finally{review.working=false}
+}
+function movePreview(drag){
+  const item=drag.moving,start=cellAt(drag.start),end=cellAt(drag.now),b=regionCells(item);
+  const rows=(isSingle()&&app.state.short_beams?.[app.state.selected_beam])||app.state.shape[0];
+  const clip=(x,lo,hi)=>Math.max(lo,Math.min(x,hi));
+  if(item.kind!=='frequency_ranges_mhz')b.r1=Math.min(b.r1,rows);
+  const dx=item.kind==='time_ranges_records'?0:clip(end.c-start.c,-b.c0,app.grid.frequency.length-b.c1);
+  const dy=item.kind==='frequency_ranges_mhz'?0:clip(end.r-start.r,-b.r0,rows-b.r1);
+  return {dx,dy,cells:{c0:b.c0+dx,c1:b.c1+dx,r0:b.r0+dy,r1:b.r1+dy}};
+}
+function drawReview(ctx,p,pol){
+  const drag=app.drag?.kind==='select'&&app.drag.moving?app.drag:null;
+  const item=drag?.moving||review.picked;
+  const cells=review.range||(item&&item.pol===pol&&app.grid?(drag?movePreview(drag).cells:regionCells(item)):null);
+  if(!cells||!app.grid)return;
+  const {f0,f1,t0,t1}=app.view;
+  const x=c=>p.x+(app.grid.edges[c]-f0)/(f1-f0)*p.w,y=r=>p.y+(t1-r)/(t1-t0)*p.h;
+  ctx.save();ctx.beginPath();ctx.rect(p.x,p.y,p.w,p.h);ctx.clip();
+  ctx.strokeStyle=item?'#ffdf50':'#86f7ff';ctx.lineWidth=2*p.dpr;
+  if(!item)ctx.setLineDash([6*p.dpr,3*p.dpr]);
+  ctx.strokeRect(x(cells.c0),y(cells.r1),x(cells.c1)-x(cells.c0),y(cells.r0)-y(cells.r1));ctx.restore();
+}
+function adjustColors(pol,low,high){
+  if(!Number.isFinite(low)||!Number.isFinite(high)||low>=high){toast('色阶需要有效的 K 上下限',true);return}
+  for(const i of pol==='both'?[0,1]:[Number(pol)])app.colorRanges[i]=[low,high];
+  renderAll();
+}
+function initReview(){
+  const timer=$('#showTimer');
+  timer.checked=storedPreference('crafts.review.showTimer','0')==='1';
+  $('#reviewTime').hidden=!timer.checked;
+  timer.onchange=()=>{
+    review.clock=0;
+    $('#reviewTime').hidden=!timer.checked;
+    storePreference('crafts.review.showTimer',timer.checked?'1':'0');
+    if(timer.checked&&app.state)syncReview(app.state,false,false);
+  };
+  document.addEventListener('visibilitychange',()=>{review.clock=0});
+  for(const id of ['median','advance','elapsedAxis','compareAll']){
+    const el=$('#'+id),key='crafts.review.'+id;
+    el.checked=storedPreference(key,el.checked?'1':'0')==='1';
+    el.onchange=()=>{storePreference(key,el.checked?'1':'0');band.painted=[null,null];app.spectrumDrawCache=null;refreshRecordCard();requestLocalDraw()};
+  }
+  $('#jumpFile').onchange=()=>{
+    const target=Number($('#jumpFile').value);$('#jumpFile').value=String(app.state.index);
+    if(target!==app.state.index)requestNavigation('jump',target);
+    $('#jumpFile').blur();
+  };
+  $('#gradeBeam').onchange=syncGrade;
+  $('#grade').onchange=async()=>{
+    try{await action({action:'quality',...selectionContext(),target:$('#gradeBeam').value,label:Number($('#grade').value)})}catch{syncGrade()}
+    $('#grade').blur();
+  };
+  $('#manualMean').onchange=async()=>{
+    try{await action({action:'manual_mean',...selectionContext(),enabled:$('#manualMean').checked})}catch{}
+  };
+  $('#showManual').onchange=()=>{review.picked=null;updateReviewBar();requestLocalDraw()};
+  $('#setColor').onclick=()=>adjustColors($('#colorTarget').value,$('#colorLow').valueAsNumber,$('#colorHigh').valueAsNumber);
+  $('#clearRange').onclick=()=>{
+    if(review.picked){review.picked=null;updateReviewBar();requestLocalDraw()}
+    else inspectCells(null);
+  };
+}
 
 function frequencyBounds(state){return state.frequency_cell_bounds||state.frequency_range}
 let chart;
@@ -854,11 +1175,22 @@ function bandData(){
   return data.band_profile;
 }
 
+function selectedProfile(){
+  const data=app.spectrumData;
+  return review.range&&inspectionReady(data)&&bandData()?data.inspect_profile:null;
+}
+function recordMeasurement(pol,record){
+  const r=review.range,inside=r&&r.r0<=record&&record<r.r1;
+  if(r&&!inside&&!$('#compareAll').checked)return {name:'选区外',value:'—',count:''};
+  const data=inside?selectedProfile():bandData();
+  if(!data)return null;
+  const i=record-(data.first_record||0);
+  return {name:inside?'选区':'全频带',value:temperature(data.mean_k[pol][i]),
+          count:'有效 '+data.valid_channels[pol][i]+'/'+data.total_channels};
+}
 function bandSummary(pol,record){
-  const data=bandData();
-  if(!data)return '均值更新中…';
-  const count=data.valid_channels[pol][record];
-  return temperature(data.mean_k[pol][record])+' · 有效 '+count+'/'+data.total_channels;
+  const m=recordMeasurement(pol,record);
+  return m?m.name+' '+m.value+(m.count?' · '+m.count:''):'均值更新中…';
 }
 
 function refreshRecordCard(){
@@ -867,10 +1199,10 @@ function refreshRecordCard(){
   if($('#pinnedRecord').textContent!==label)$('#pinnedRecord').textContent=label;
   $('#pinnedHint').hidden=record!==null;$('#pinnedValues').hidden=record===null;
   if(record===null)return;
-  const data=bandData();
   for(const pol of [0,1]){
-    $('#pinnedK'+pol).textContent=data?temperature(data.mean_k[pol][record]):'更新中';
-    $('#pinnedN'+pol).textContent=data?'有效 '+data.valid_channels[pol][record]+' / '+data.total_channels:'';
+    const m=recordMeasurement(pol,record);
+    $('#pinnedK'+pol).textContent=m?.value||'更新中';
+    $('#pinnedN'+pol).textContent=m?m.name+' '+m.count:'';
   }
 }
 
@@ -884,15 +1216,26 @@ function recordGuide(ctx,p,projected=false){
 function paintBand(pol){
   if(!band.visible)return;
   const canvas=$('#band'+pol),{ctx,w,h,dpr}=fitCanvas(canvas);
-  const p={x:10*dpr,y:PAD.t*dpr,w:w-20*dpr,h:h-(PAD.t+PAD.b)*dpr,dpr};
+  const seconds=$('#elapsedAxis').checked&&app.spectrumData?.elapsed?.length&&w>=160*dpr;
+  const p={x:10*dpr,y:PAD.t*dpr,w:w-(seconds?61:20)*dpr,h:h-(PAD.t+PAD.b)*dpr,dpr};
   if(p.w<1||p.h<1||!app.view)return;
-  const {t0,t1}=app.view,data=bandData();
+  const {t0,t1}=app.view,data=bandData(),range=review.range,local=selectedProfile();
+  const compare=!!range&&$('#compareAll').checked;
+  const rangeKey=JSON.stringify([bandRangeKey(),inspectKey(),compare]);
   let cache=band.cache[pol];
-  if(!cache||cache.data!==data||cache.t0!==t0||cache.t1!==t1||cache.rangeKey!==bandRangeKey()){
-    const values=data?.mean_k[pol]||[];
-    const first=Math.max(0,Math.ceil(t0-.5)),end=Math.min(values.length,Math.ceil(t1-.5));
-    const sorted=values.slice(first,end).filter(Number.isFinite).sort((a,b)=>a-b);
-    const rangeKey=bandRangeKey();
+  if(!cache||cache.data!==data||cache.local!==local||cache.t0!==t0||cache.t1!==t1||cache.rangeKey!==rangeKey){
+    const whole=data?.mean_k[pol]||[];
+    const first=Math.max(0,Math.ceil(t0-.5)),end=Math.min(whole.length,Math.ceil(t1-.5));
+    const lines=[];
+    if(!range||compare)lines.push({values:whole,offset:0,reference:compare});
+    if(local)lines.push({values:local.mean_k[pol],offset:local.first_record,reference:false});
+    const sorted=[];
+    for(const {values,offset} of lines){
+      for(let i=Math.max(first-offset,0);i<Math.min(end-offset,values.length);i++){
+        if(Number.isFinite(values[i]))sorted.push(values[i]);
+      }
+    }
+    sorted.sort((a,b)=>a-b);
     let limits=null;
     if(sorted.length){
       const mode=band.rangeMode==='manual'?'full':band.rangeMode;
@@ -906,45 +1249,77 @@ function paintBand(pol){
       }
       limits=curveLimits('band'+pol,[t0,t1,rangeKey],limits);
     }
-    cache={data,t0,t1,rangeKey,first,end,values,low:limits?.[0]??Infinity,high:limits?.[1]??-Infinity};
+    cache={data,local,t0,t1,rangeKey,first,end,lines,low:limits?.[0]??Infinity,high:limits?.[1]??-Infinity};
     band.cache[pol]=cache;
   }
   const gesture=band.drag;
   const drag=gesture&&(gesture.pol===pol||(gesture.kind==='time'&&gesture.both))?gesture:null;
-  const rows=drag?bandRows(drag.start,drag.end):[];
+  const bounded=drag?.range?selectedCells(drag):null;
+  const rows=drag?.range?(bounded?[bounded.r0,bounded.r1]:[]):drag?bandRows(drag.start,drag.end):[];
   const gridOn=$('#cellGrid').checked,last=band.painted[pol];
   if(last&&last.cache===cache&&last.w===w&&last.h===h&&last.dpr===dpr&&last.record===band.selected&&last.gridOn===gridOn&&last.start===rows[0]&&last.end===rows[1]&&last.kind===drag?.kind)return;
   band.painted[pol]={cache,w,h,dpr,record:band.selected,gridOn,start:rows[0],end:rows[1],kind:drag?.kind};
   const y=t=>p.y+(t1-t)*p.h/(t1-t0);
   ctx.fillStyle=chart.paper;ctx.fillRect(0,0,w,h);
   ctx.font='600 '+11*dpr+'px system-ui';ctx.textAlign='left';ctx.textBaseline='middle';
-  ctx.fillStyle=chart.pol[pol];ctx.fillText('全频带均值 (K)',p.x,12*dpr);
+  ctx.fillStyle=chart.pol[pol];
+  const title=range?(local?'选区均值 (K)':'选区更新中…'):'全频带均值 (K)';
+  ctx.fillText(title,p.x,12*dpr);
+  if(compare&&w>=158*dpr){
+    ctx.save();ctx.fillStyle=chart.ink;ctx.textAlign='right';ctx.font=10*dpr+'px system-ui';
+    ctx.fillText('虚线 · 全频带',w-6*dpr,12*dpr);ctx.restore();
+  }
+  if(range){
+    const top=y(range.r1),bottom=y(range.r0);
+    ctx.save();ctx.beginPath();ctx.rect(p.x,p.y,p.w,p.h);ctx.clip();
+    ctx.fillStyle=chart.pol[pol];ctx.globalAlpha=.14;ctx.fillRect(p.x,top,p.w,bottom-top);
+    ctx.globalAlpha=.75;ctx.strokeStyle=chart.pol[pol];ctx.lineWidth=dpr;
+    ctx.beginPath();
+    for(const pos of [top,bottom]){ctx.moveTo(p.x,pos);ctx.lineTo(p.x+p.w,pos)}
+    ctx.stroke();ctx.restore();
+  }
   ctx.strokeStyle=chart.frame;ctx.lineWidth=dpr;ctx.strokeRect(p.x,p.y,p.w,p.h);
   drawCellGrid(ctx,p,'record');
-  const {low,high,values}=cache;
+  const {low,high,lines}=cache;
   if(Number.isFinite(low)){
     ctx.save();ctx.beginPath();ctx.rect(p.x,p.y,p.w,p.h);ctx.clip();
     ctx.strokeStyle=chart.grid;ctx.beginPath();
     const midpoint=p.x+p.w/2;ctx.moveTo(midpoint,p.y);ctx.lineTo(midpoint,p.y+p.h);
     if(!gridOn||!recordGridVisible(p))for(let i=1;i<4;i++){const row=p.y+p.h*i/4;ctx.moveTo(p.x,row);ctx.lineTo(p.x+p.w,row)}
     ctx.stroke();
-    ctx.strokeStyle=chart.pol[pol];ctx.lineWidth=1.5*dpr;ctx.beginPath();let connected=false;
-    for(let i=cache.first;i<cache.end;i++){
-      if(!Number.isFinite(values[i])){connected=false;continue}
-      const x=p.x+(values[i]-low)*p.w/(high-low),row=y(i+.5);
-      if(connected)ctx.lineTo(x,row);else{ctx.moveTo(x,row);ctx.lineTo(x+.1*dpr,row)}connected=true;
+    for(const {values,offset,reference} of lines){
+      ctx.strokeStyle=chart.pol[pol];ctx.lineWidth=(reference?1.25:range?2:1.5)*dpr;
+      ctx.globalAlpha=reference ? .45 : 1;ctx.setLineDash(reference?[4*dpr,3*dpr]:[]);
+      ctx.beginPath();let connected=false;
+      for(let i=Math.max(cache.first,offset);i<Math.min(cache.end,offset+values.length);i++){
+        const value=values[i-offset];
+        if(!Number.isFinite(value)){connected=false;continue}
+        const x=p.x+(value-low)*p.w/(high-low),row=y(i+.5);
+        if(connected)ctx.lineTo(x,row);
+        else{ctx.moveTo(x-dpr,row);ctx.lineTo(x+dpr,row);connected=true}
+      }
+      ctx.stroke();
     }
-    ctx.stroke();ctx.restore();ctx.font=10*dpr+'px system-ui';ctx.fillStyle=chart.ink;
+    ctx.restore();ctx.font=10*dpr+'px system-ui';ctx.fillStyle=chart.ink;
     ctx.fillText(spectrumTick(low,(high-low)/4),p.x,p.y+p.h+12*dpr);
     ctx.textAlign='right';ctx.fillText(spectrumTick(high,(high-low)/4),p.x+p.w,p.y+p.h+12*dpr);
-  }else{ctx.fillStyle=chart.ink;ctx.fillText(data?'无有效 channel':'计算中…',p.x+3*dpr,p.y+p.h/2)}
-  if(drag){
+  }else{ctx.fillStyle=chart.ink;ctx.fillText(data&&(!range||local)?'无有效 channel':'计算中…',p.x+3*dpr,p.y+p.h/2)}
+  if(drag&&rows.length){
     ctx.save();ctx.beginPath();ctx.rect(p.x,p.y,p.w,p.h);ctx.clip();
     const zoom=drag.kind==='zoom-time';
     ctx.fillStyle=zoom?'#47aeff35':'#ff537a34';ctx.strokeStyle=zoom?chart.pol[0]:'#df4370';
     ctx.setLineDash(zoom?[4*dpr,3*dpr]:[]);
     ctx.fillRect(p.x,y(rows[1]),p.w,y(rows[0])-y(rows[1]));
     ctx.strokeRect(p.x,y(rows[1]),p.w,y(rows[0])-y(rows[1]));ctx.restore();
+  }
+  if(seconds){
+    ctx.font='600 '+10*dpr+'px system-ui';ctx.textAlign='right';ctx.textBaseline='middle';
+    for(const fraction of [.1,.5,.9]){
+      const row=Math.floor(t0+fraction*(t1-t0)),s=app.spectrumData.elapsed[row];
+      if(!Number.isFinite(s))continue;
+      const cy=y(row+.5);
+      ctx.fillStyle=chart.ink;ctx.fillText(s.toFixed(1)+' s',w-5*dpr,cy);
+    }
   }
   recordGuide(ctx,p);
 }
@@ -969,7 +1344,7 @@ function readBand(pol,t){
   const record=visibleRecord(t);
   app.cursor={kind:'band',pol,record};cellProbe.wanted=null;
   setCoordinates((app.state.view_mode==='single'?app.state.selected_beam:'19-beam Mean')+' · Pol '+pol+' · Record '+record,
-                 '全频带 '+bandSummary(pol,record));
+                 bandSummary(pol,record));
   return record;
 }
 function lowerBound(a,value,upper=false){let lo=0,hi=a.length;while(lo<hi){const m=(lo+hi)>>>1;if(a[m]<value||(upper&&a[m]===value))lo=m+1;else hi=m}return lo}
@@ -986,20 +1361,25 @@ function installGrid(data){
 function channelAt(f){return Math.max(0,Math.min(app.grid.frequency.length-1,lowerBound(app.grid.edges,f,true)-1))}
 function cellAt(d){return{c:channelAt(d.f),r:Math.max(0,Math.min(app.state.shape[0]-1,Math.floor(d.t)))}}
 function selectedCells(drag=app.drag||band.drag){
-  if(!drag||!app.grid||drag.kind==='pan'||drag.kind.startsWith('zoom-'))return null;
+  if(!drag||!app.grid||drag.kind==='select'||drag.kind==='pan'||drag.kind.startsWith('zoom-'))return null;
+  let cells;
   if(drag.source==='band'){
     const [r0,r1]=bandRows(drag.start,drag.end);
-    return {c0:0,c1:app.grid.frequency.length,r0,r1};
+    cells={c0:0,c1:app.grid.frequency.length,r0,r1};
+  }else{
+    const a=cellAt(drag.start),b=cellAt(drag.now);
+    cells={c0:Math.min(a.c,b.c),c1:Math.max(a.c,b.c)+1,r0:Math.min(a.r,b.r),r1:Math.max(a.r,b.r)+1};
+    if(drag.kind==='frequency'){cells.r0=0;cells.r1=app.state.shape[0]}
+    if(drag.kind==='time'){cells.c0=0;cells.c1=app.grid.frequency.length}
   }
-  const a=cellAt(drag.start),b=cellAt(drag.now),cells={c0:Math.min(a.c,b.c),c1:Math.max(a.c,b.c)+1,r0:Math.min(a.r,b.r),r1:Math.max(a.r,b.r)+1};
-  if(drag.kind==='frequency'){cells.r0=0;cells.r1=app.state.shape[0]}
-  if(drag.kind==='time'){cells.c0=0;cells.c1=app.grid.frequency.length}
+  // Only profile drags carry a range. Waterfall tools retain their original scope.
+  if(drag.range){
+    const r=drag.range;
+    cells.c0=Math.max(r.c0,cells.c0);cells.c1=Math.min(r.c1,cells.c1);
+    cells.r0=Math.max(r.r0,cells.r0);cells.r1=Math.min(r.r1,cells.r1);
+    if(cells.c1<=cells.c0||cells.r1<=cells.r0)return null;
+  }
   return cells;
-}
-function cellFrequencyRange(a,b){
-  if(!app.grid)return[a,b];
-  const f=app.grid.frequency,lo=lowerBound(f,a),hi=lowerBound(f,b,true);
-  return hi>lo?[app.grid.edges[lo],app.grid.edges[hi]]:null;
 }
 function recordGridVisible(p){
   return p.h/p.dpr/(app.view.t1-app.view.t0)>=6;
@@ -1019,7 +1399,7 @@ function drawCellGrid(ctx,p,axis='both'){
 }
 function drawCellSelection(ctx,p,pol=null){
   const drag=app.drag||band.drag;
-  if(pol===null&&drag?.kind==='time')return;
+  if(pol===null&&drag?.kind==='time'&&!drag.range)return;
   const cells=selectedCells(drag);
   const hover=!drag&&app.hover&&app.grid?app.hover:null;
   if(!cells&&!hover)return;
@@ -1038,7 +1418,17 @@ function drawCellSelection(ctx,p,pol=null){
   ctx.lineWidth=(cells?1.6:1)*p.dpr;ctx.setLineDash([]);
   ctx.fillRect(x,y,w,h);ctx.strokeRect(x,y,Math.max(w,p.dpr),h);ctx.restore();
 }
-function editPayload(drag){return{action:'edit',mode:drag.kind,pol:drag.pol,both:drag.both,cells:selectedCells(drag),...drag.context}}
+function editPayload(drag){
+  return {action:'edit',mode:drag.range?'box':drag.kind,pol:drag.pol,both:drag.both,
+    cells:selectedCells(drag),...drag.context,...(drag.range?{inspection_bounds:drag.range}:{})};
+}
+async function commitProfileDrag(drag){
+  if(drag.range!==review.range||!sameView(drag.base,app.view)||!viewIsClear())return;
+  if(drag.range&&(!inspectionReady(app.spectrumData)||(drag.source==='band'&&!selectedProfile())))return;
+  const payload=editPayload(drag);
+  if(!payload.cells){toast('拖动范围在取谱选区外，未标记');return}
+  try{await action(payload)}catch{}
+}
 function selectionContext(){return{group_key:app.state.group.key,revision:app.state.revision,view_mode:app.state.view_mode,beam:app.state.selected_beam}}
 function minimumDrag(){return Math.max(1,Math.min(12,Number($('#dragThreshold').value)||3))}
 const cellProbe={cache:new Map(),wanted:null,running:false,timer:null,lastStart:-Infinity,controller:null};
@@ -1091,7 +1481,10 @@ function refreshSpectrumCoordinates(){
   const cursor=app.cursor,data=app.spectrumData;
   if(cursor?.kind!=='spectrum')return;
   const matches=data?.group_key===app.state.group.key&&data.view_mode===app.state.view_mode&&data.apply_auto===$('#applyAuto').checked&&(data.view_mode!=='single'||data.view_label===app.state.selected_beam);
-  const values=matches&&!data.updating&&data.selected_ready?`Pol 0 ${temperature(data.pol0[cursor.c])} · Pol 1 ${temperature(data.pol1[cursor.c])}`:'频谱更新中…';
+  const channel=cursor.c-(review.range?.c0??0),source=review.range?data?.inspected:data;
+  const values=matches&&inspectionReady(data)&&!data.updating&&source?.selected_ready?
+    (review.range&&(cursor.c<review.range.c0||cursor.c>=review.range.c1)?'选区外':
+    ($('#median').checked?'Δ ':'')+'Pol 0 '+temperature(displayCurve(source.pol0)[channel])+' · Pol 1 '+temperature(displayCurve(source.pol1)[channel])):'频谱更新中…';
   setCoordinates(cursor.meta,values,'当前频谱在该原始 channel 的 Mean(K)，使用与图中相同的自动和人工 mask。');
 }
 function readSpectrumCell(c){
@@ -1148,13 +1541,15 @@ function updateAutomaticControls(){
 function currentImageKey(){
   if(!app.state)return'';
   const{applyAuto,showAuto}=automaticMaskDisplay();
-  return JSON.stringify([app.dataEpoch,app.state.group.key,app.state.view_mode,app.state.selected_beam,applyAuto,showAuto,scales.follow?app.state.mask_epoch:null,app.contrast,app.autoWidth,app.colorRanges]);
+  return JSON.stringify([app.dataEpoch,app.state.group.key,app.state.view_mode,app.state.selected_beam,applyAuto,showAuto,scales.follow?app.state.mask_epoch:null,app.state.mean_epoch,app.contrast,app.autoWidth,app.colorRanges]);
 }
 function viewIsClear(){
+  if(app.state?.mean_pending)return false;
   const key=currentImageKey();
   return !app.scopePending&&app.images.every((image,pol)=>image&&app.imageKeys[pol]===key&&app.imageQuality[pol]==='final'&&sameView(app.imageViews[pol],app.view));
 }
 function updateViewStatus(message){
+  if(app.state?.mean_pending)message='正在重算逐 beam 均值…';
   const clear=viewIsClear()&&!message&&!app.renderError;
   $('#viewStatus').dataset.clear=String(clear);
   $('#viewStatus').textContent=message??app.renderError??(clear?'清晰视图':'预览更新中…');
@@ -1178,12 +1573,23 @@ function invalidateImages(){
 }
 function drawManual(c,ctx,p,pol){
   ctx.save();ctx.beginPath();ctx.rect(p.x,p.y,p.w,p.h);ctx.clip();
-  ctx.fillStyle='#ff3d6670';ctx.strokeStyle='#ff7690';ctx.lineWidth=p.dpr;
-  for(const m of activeManualLayers(pol)){
-    for(const[a,b]of m.frequency_ranges_mhz){const range=cellFrequencyRange(a,b);if(!range)continue;const q0=xy(c,range[0],app.view.t0,p),q1=xy(c,range[1],app.view.t1,p);ctx.fillRect(q0.x,p.y,q1.x-q0.x,p.h)}
-    for(const[a,b]of m.time_ranges_records){const q0=xy(c,app.view.f0,a,p),q1=xy(c,app.view.f1,b,p);ctx.fillRect(p.x,q1.y,p.w,q0.y-q1.y)}
-    for(const box of m.boxes){const range=cellFrequencyRange(...box.frequency_mhz);if(!range)continue;const[a,b]=range,[u,v]=box.records,q0=xy(c,a,u,p),q1=xy(c,b,v,p);ctx.fillRect(q0.x,q1.y,q1.x-q0.x,q0.y-q1.y);ctx.strokeRect(q0.x,q1.y,q1.x-q0.x,q0.y-q1.y)}
+  const d=app.drag,view=app.view,edges=app.grid?.edges;
+  const area=d?.kind==='delete'&&(d.both||d.pol===pol)&&sufficientDrag(d,d.now,p)?selectedCells(d):null;
+  if(area&&isSingle())area.r1=Math.min(area.r1,app.state.short_beams?.[app.state.selected_beam]??area.r1);
+  const x=i=>p.x+(edges[i]-view.f0)*p.w/(view.f1-view.f0);
+  const y=i=>p.y+(view.t1-i)*p.h/(view.t1-view.t0);
+  for(const {bounds:b,privateLayer} of regionsForDrawing(pol)){
+    if(b.c0>=b.c1||b.r0>=view.t1||b.r1<=view.t0||edges[b.c1]<=view.f0||edges[b.c0]>=view.f1)continue;
+    const hit=area&&Math.max(b.r0,area.r0)<Math.min(b.r1,area.r1)&&Math.max(b.c0,area.c0)<Math.min(b.c1,area.c1);
+    const left=x(b.c0),top=y(b.r1),width=x(b.c1)-left,height=y(b.r0)-top;
+    ctx.fillStyle=privateLayer?'#187bff88':'#ff3d6670';
+    ctx.fillRect(left,top,width,height);
+    ctx.setLineDash(privateLayer?[5*p.dpr,3*p.dpr]:[]);
+    ctx.lineWidth=(hit?2:privateLayer?1.6:1)*p.dpr;
+    ctx.strokeStyle=hit?'#fff27c':privateLayer?'#b3eaff':'#ff8ba1';
+    ctx.strokeRect(left,top,width,height);
   }
+  ctx.setLineDash([]);
   if(app.drag&&app.drag.pol===pol&&app.drag.now){
     const a=app.drag.start,b=app.drag.now,kind=app.drag.kind;
     let x=Math.min(a.x,b.x),y=Math.min(a.y,b.y),w=Math.abs(a.x-b.x),h=Math.abs(a.y-b.y);
@@ -1203,7 +1609,7 @@ function drawPanel(pol){
     const d=imageDestination(app.imageViews[pol],app.view,p);
     ctx.save();ctx.beginPath();ctx.rect(p.x,p.y,p.w,p.h);ctx.clip();ctx.drawImage(app.images[pol],d.x,d.y,d.w,d.h);ctx.restore();
   }
-  drawCellGrid(ctx,p);drawAxes(c,ctx,p,pol);drawColorbar(ctx,p,pol);drawManual(c,ctx,p,pol);drawCellSelection(ctx,p,pol);drawReference(ctx,p,true);
+  drawCellGrid(ctx,p);drawAxes(c,ctx,p,pol);drawColorbar(ctx,p,pol);drawManual(c,ctx,p,pol);drawReview(ctx,p,pol);drawCellSelection(ctx,p,pol);drawReference(ctx,p,true);
   recordGuide(ctx,p,true);paintBand(pol);
 }
 function redrawOverlays(){canvases.forEach((_,pol)=>drawPanel(pol))}
@@ -1233,7 +1639,7 @@ async function renderPanel(pol,job){
 }
 // One pair in flight; wheel events overwrite only the next desired viewport.
 function renderAll({interactive=false}={}){
-  if(!app.state?.ready||app.scopePending||!app.view)return;
+  if(!app.state?.ready||app.scopePending||!app.view||app.state.mean_pending)return;
   app.renderPending=true;app.renderQuality=interactive?'preview':'final';
   clearTimeout(app.renderTimer);
   app.renderTimer=setTimeout(flushRenderQueue,interactive?Math.max(0,120-(performance.now()-app.lastRenderStart)):0);
@@ -1279,9 +1685,13 @@ function drawSpectrum(data){
   const single=$('#viewMode').value==='single';
   const matchingGroup=data.group_key===app.state.group.key;
   const cachedMean=app.meanSpectrum?.group_key===app.state.group.key?app.meanSpectrum:null;
-  const reference=single?(matchingGroup&&data.mean_pol0?.length?{frequency:data.frequency,pol0:data.mean_pol0,pol1:data.mean_pol1}:cachedMean):null;
-  const active=matchingGroup&&(single?data.view_mode==='single'&&data.view_label===$('#beamSelect').value:data.view_mode==='mean')?data:null;
-  const scope=JSON.stringify([app.state.group.key,single?$('#beamSelect').value:'mean']);
+  let reference=single?(matchingGroup&&data.mean_pol0?.length?{frequency:data.frequency,pol0:data.mean_pol0,pol1:data.mean_pol1}:cachedMean):null;
+  let active=matchingGroup&&(single?data.view_mode==='single'&&data.view_label===$('#beamSelect').value:data.view_mode==='mean')?data:null;
+  if(review.range){
+    reference=$('#compareAll').checked?active:null;
+    active=inspectionReady(data)?data.inspected:null;
+  }
+  const scope=JSON.stringify([app.state.group.key,single?$('#beamSelect').value:'mean',inspectKey(),$('#median').checked,$('#compareAll').checked]);
   const series=[];
   if(reference?.frequency?.length){series.push({f:reference.frequency,v:reference.pol0,color:chart.pol[0],reference:true},{f:reference.frequency,v:reference.pol1,color:chart.pol[1],reference:true})}
   if(active?.frequency?.length){series.push({f:active.frequency,v:active.pol0,color:chart.pol[0],reference:false},{f:active.frequency,v:active.pol1,color:chart.pol[1],reference:false})}
@@ -1291,12 +1701,13 @@ function drawSpectrum(data){
   else{
     let values=[];
     for(const line of series){
+      line.v=displayCurve(line.v);
       const end=lowerBound(line.f,app.view.f1,true);
       for(let i=lowerBound(line.f,app.view.f0);i<end;i++)if(Number.isFinite(line.v?.[i]))values.push(line.v[i]);
     }
     if(!values.length){app.spectrumDrawCache=null;drawSpectrumAxis(ctx,p,h);ctx.fillStyle=chart.ink;ctx.textAlign='left';ctx.fillText((active?.selected_ready||reference&&data.mean_ready)?'当前范围无有效谱线样本':'频谱计算中…',p.x+10,p.y+20);return}
     values.sort((a,b)=>a-b);
-    prepared={data,reference:app.meanSpectrum,scope,single,f0:app.view.f0,f1:app.view.f1,bins,mode:app.spectrumYMode,limits:curveLimits('spectrum',[app.view.f0,app.view.f1,app.spectrumYMode],spectrumYLimits(values,app.spectrumYMode)),series:series.map(line=>({...line,points:spectrumPoints(line.f,line.v,app.view,bins)}))};
+    prepared={data,reference:app.meanSpectrum,scope,single,f0:app.view.f0,f1:app.view.f1,bins,mode:app.spectrumYMode,limits:curveLimits('spectrum',[app.view.f0,app.view.f1,app.spectrumYMode,scope],spectrumYLimits(values,app.spectrumYMode)),series:series.map(line=>({...line,points:spectrumPoints(line.f,line.v,app.view,bins)}))};
     app.spectrumDrawCache=prepared;
   }
   const[lo,hi]=prepared.limits;drawSpectrumAxis(ctx,p,h,lo,hi);drawCellGrid(ctx,p,'frequency');drawCellSelection(ctx,p);
@@ -1308,22 +1719,22 @@ function drawSpectrum(data){
       if(point===null){started=false;continue}
       const[f,v]=point;
       const x=p.x+(f-app.view.f0)/(app.view.f1-app.view.f0)*p.w,y=p.y+(hi-v)/(hi-lo)*p.h;
-      if(!started){ctx.moveTo(x,y);started=true}else ctx.lineTo(x,y);
+      if(!started){ctx.moveTo(x-.6*dpr,y);ctx.lineTo(x+.6*dpr,y);started=true}else ctx.lineTo(x,y);
     }
     ctx.stroke();
   }
   ctx.restore();drawReference(ctx,p,false);
   ctx.font=`${10*dpr}px system-ui`;ctx.textAlign='left';ctx.textBaseline='alphabetic';ctx.fillStyle=chart.ink;
-  ctx.fillText(`${single?$('#beamSelect').value:'19-beam Mean'} · ${data.apply_auto?'自动+手动':'手动'} · ${SPECTRUM_Y_LABELS[app.spectrumYMode]}`,p.x+4,14*dpr);
+  ctx.fillText(`${single?$('#beamSelect').value:'19-beam Mean'} · ${review.range?(active?'Record '+review.range.r0+'–'+(review.range.r1-1):'更新中…'):(data.apply_auto?'自动+手动':'手动')} · ${SPECTRUM_Y_LABELS[app.spectrumYMode]}`,p.x+4,14*dpr);
   const legend=$('#spectrumLegend');
-  const legendHtml=single?'<span>实线：当前 beam · 淡虚线：19-beam Mean</span><span class="legend-pol0">Pol 0</span><span class="legend-pol1">Pol 1</span>':'<span class="legend-pol0">Pol 0</span><span class="legend-pol1">Pol 1</span>';
+  const legendHtml=review.range?($('#compareAll').checked?'<span>虚线 · 全时段</span>':'')+'<span class="legend-pol0">Pol 0</span><span class="legend-pol1">Pol 1</span>':single?'<span>实线：当前 beam · 淡虚线：19-beam Mean</span><span class="legend-pol0">Pol 0</span><span class="legend-pol1">Pol 1</span>':'<span class="legend-pol0">Pol 0</span><span class="legend-pol1">Pol 1</span>';
   if(legend.innerHTML!==legendHtml)legend.innerHTML=legendHtml;
-  legend.title=single?'参考 Mean 只应用公共手动层；当前 beam 应用公共层与其专属层。':'';
+  legend.title=review.range?'实线为取谱选区，虚线为全时段':single?'参考 Mean 只应用公共手动层；当前 beam 应用公共层与其专属层。':'';
 }
 async function pollSpectrum(force=false){
-  if(!app.state?.ready||app.scopePending)return;
-  const profileWanted=band.visible,epoch=app.state.mask_epoch;
-  const key=JSON.stringify([app.state.group.key,app.state.spectrum_revision,$('#applyAuto').checked,app.state.view_mode,app.state.selected_beam,profileWanted,epoch]);
+  if(!app.state?.ready||app.scopePending||app.state.mean_pending)return;
+  const profileWanted=band.visible,epoch=app.state.mask_epoch,inspection=inspectKey();
+  const key=JSON.stringify([app.state.group.key,app.state.spectrum_revision,$('#applyAuto').checked,app.state.view_mode,app.state.selected_beam,profileWanted,epoch,...(inspection?[inspection]:[])]);
   if(!force&&key===app.spectrumKey)return;
   if(app.spectrumInFlight){app.spectrumPending=true;return}
   app.spectrumInFlight=true;app.spectrumPending=false;
@@ -1331,9 +1742,22 @@ async function pollSpectrum(force=false){
   try{
     const params=new URLSearchParams({apply_auto:+requested,view_mode:viewMode,beam});
     if(profileWanted)params.set('include_profile','1');
-    const response=await fetch(`/api/spectrum?${params}`);if(!response.ok)throw Error(response.statusText);
-    const d=await response.json();
+    if(inspection){params.set('inspect',inspection);params.set('epoch',epoch);params.set('group',group)}
+    const prior=app.spectrumData;
+    const reuse=inspection&&prior?.selected_ready&&!prior.updating&&prior.group_key===group&&
+      prior.content_revision===epoch&&prior.apply_auto===requested&&prior.view_mode===viewMode&&
+      (viewMode!=='single'||prior.view_label===beam)&&(!profileWanted||prior.band_profile);
+    if(reuse)params.set('only','inspection');
+    const response=await fetch(`/api/spectrum?${params}`);
+    if(!response.ok)throw Error(response.statusText);
+    const result=await response.json();
+    const d=reuse?{...prior,...result,inspect_profile:result.inspect_profile}:result;
     if(seq!==app.spectrumRequest||app.scopePending||profileWanted!==band.visible||epoch!==app.state.mask_epoch||group!==app.state.group.key||d.group_key!==group||requested!==$('#applyAuto').checked||d.view_mode!==app.state.view_mode||(viewMode==='single'&&d.view_label!==app.state.selected_beam))return;
+    if(inspection!==inspectKey())return;
+    if(inspection&&d.inspection){
+      d.inspectKey=inspection;
+      d.inspected={frequency:d.frequency.slice(review.range.c0,review.range.c1),pol0:d.inspection[0],pol1:d.inspection[1],selected_ready:true};
+    }
     if(viewMode==='mean'&&d.pol0.length)app.meanSpectrum=d;
     if(d.mean_pol0?.length)app.meanSpectrum={...d,view_mode:'mean',view_label:'19-beam Mean',pol0:d.mean_pol0,pol1:d.mean_pol1};
     app.spectrumKey=profileWanted&&d.selected_ready&&!d.updating&&!d.band_profile?null:key;
@@ -1348,9 +1772,10 @@ function applyState(s,initial=false){
   const prior=app.state,newGroup=!prior||prior.group.key!==s.group.key;
   const newScope=newGroup||prior.view_mode!==s.view_mode||prior.selected_beam!==s.selected_beam;
   app.state=s;
+  if(prior?.revision!==s.revision&&review.picked){review.picked=null;updateReviewBar()}
   document.body.classList.toggle('band-loading',!s.ready);
   if(newGroup){band.selected=null;band.drag=null;band.cache=[null,null];band.painted=[null,null]}
-  const refit=Boolean(prior&&prior.mask_epoch!==s.mask_epoch&&scales.follow&&!newScope&&s.ready);
+  const refit=Boolean(prior&&((prior.mask_epoch!==s.mask_epoch&&scales.follow)||prior.mean_epoch!==s.mean_epoch)&&!newScope&&s.ready);
   if(refit){
     for(const pol of [0,1])if(app.images[pol]){app.imageKeys[pol]=currentImageKey();app.imageQuality[pol]='preview'}
   }
@@ -1369,7 +1794,7 @@ function applyState(s,initial=false){
   if(log.textContent!==nextLog){const follow=log.scrollHeight-log.scrollTop-log.clientHeight<45;log.textContent=nextLog;if(follow)log.scrollTop=log.scrollHeight}
   document.querySelectorAll('.loading-cover').forEach(cover=>cover.hidden=s.ready);
   document.querySelectorAll('.toolbar button,.toolbar select,.toolbar input').forEach(b=>{const disabled=Boolean(s.busy||app.navigationPending)&&b.id!=='spectrumShare';if(b.disabled!==disabled)b.disabled=disabled});
-  updateAutomaticControls();
+  updateAutomaticControls();syncReview(s,newGroup,newScope);
   $('#viewBack').disabled=s.busy||app.navigationPending||!app.history.length;
   if(newGroup){invalidateImages();app.meanSpectrum=null;app.spectrumData=null;app.spectrumKey=null;app.history=[];app.referenceFrequency=null;app.view=null;app.grid=null;app.drag=null;app.hover=null}
   else if(newScope){invalidateImages();app.spectrumKey=null}
@@ -1383,7 +1808,9 @@ function applyState(s,initial=false){
 }
 async function poll(){
   try{const response=await fetch('/api/state',{cache:'no-store'});if(!response.ok)throw Error(response.statusText);const s=await response.json();applyState(s,!app.state)}catch(error){$('#badge').textContent='disconnected'}
-  setTimeout(poll,700);
+  const s=app.state;
+  const pending=s?.ready&&(s.mean_pending||app.spectrumData?.updating);
+  setTimeout(poll,document.hidden?1800:pending?225:700);
 }
 async function action(payload,{apply=true}={}){
   try{
@@ -1394,8 +1821,13 @@ async function action(payload,{apply=true}={}){
 }
 function setMode(mode){
   if(app.drag){if(app.drag.source==='spectrum'||!['frequency','time','box'].includes(app.drag.kind)||!['frequency','time','box'].includes(mode))return;app.drag.kind=mode;requestLocalDraw()}
-  app.mode=mode;document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('active',b.dataset.mode===mode));
-  const labels={frequency:'频率标记',time:'时间标记',box:'矩形标记',delete:'删除标记',pan:'平移', 'zoom-frequency':'拖选频率放大（不修改 mask）','zoom-time':'拖选时间放大（不修改 mask）'};
+  if(mode==='inspect'&&app.mode!=='inspect'){
+    review.previousTool=['frequency','time','box','pan'].includes(app.mode)?app.mode:'frequency';
+  }
+  if(mode==='select'&&review.range)inspectCells(null);
+  if(mode!=='select'&&review.picked){review.picked=null;updateReviewBar();requestLocalDraw()}
+  app.mode=mode;updateReviewBar();document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('active',b.dataset.mode===mode));
+  const labels={inspect:'局部取谱',select:'移动标记',frequency:'频率标记',time:'时间标记',box:'矩形标记',delete:'框删标记',pan:'平移视图', 'zoom-frequency':'拖选频率放大（不修改 mask）','zoom-time':'拖选时间放大（不修改 mask）'};
   $('#modeHint').textContent=`当前模式：${labels[mode]||mode}`;
 }
 document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{setMode(b.dataset.mode);$('#displayOptions').open=false});
@@ -1413,15 +1845,15 @@ async function changeDataView(){
 }
 $('#viewMode').onchange=changeDataView;$('#beamSelect').onchange=changeDataView;
 for(const[id,act]of[['undo','undo'],['revert','revert']])$('#'+id).onclick=()=>action({action:act}).catch(()=>{});
-function requestNavigation(direction){
+function requestNavigation(direction,target_index){
   const s=app.state;
   if(!s?.ready||s.busy||app.navigationPending||app.scopePending||!$('#navigateConfirm').hidden)return;
   const count=s.group_count||s.groups?.length;
   if(count===1){toast('当前扫描只有一个可用条目。');return}
-  const target=(s.index+(direction==='previous'?-1:1)+count)%count,serial=s.groups?.[target]?.serial||'';
-  app.navigationIntent={direction,group_key:s.group.key,revision:s.revision};
+  const target=target_index??((s.index+(direction==='previous'?-1:1)+count)%count),serial=s.groups?.[target]?.serial||'';
+  app.navigationIntent={direction,...(direction==='jump'?{target_index}:{}),group_key:s.group.key,revision:s.revision};
   if(!s.dirty)return executeNavigation('ask');
-  const label=direction==='next'?'下一条':'上一条';
+  const label=direction==='jump'?'nfile':direction==='next'?'下一条':'上一条';
   const wrap=direction==='next'&&target===0?'（将回到本扫描开头）':direction==='previous'&&target===count-1?'（将回到本扫描末尾）':'';
   $('#navigateTitle').textContent='当前标记尚未保存';
   $('#navigateExplanation').textContent=`nfile ${s.group.serial} 有未保存的修改。是否保存后跳到${label} ${serial}？${wrap}“不保存”只舍弃本次未保存修改，不会删除此前保存的文件。`;
@@ -1436,7 +1868,7 @@ function closeNavigationConfirmation(){
 }
 async function executeNavigation(resolution){
   if(app.navigationPending||!app.navigationIntent)return;
-  const intent={...app.navigationIntent},label=intent.direction==='next'?'下一条':'上一条';
+  const intent={...app.navigationIntent},label=intent.direction==='jump'?'指定条目':intent.direction==='next'?'下一条':'上一条';
   app.navigationPending=true;$('#navigateError').hidden=true;
   for(const id of ['saveNavigate','discardNavigate','cancelNavigate'])$('#'+id).disabled=true;
   $('#saveNavigateLabel').textContent=resolution==='save'?'正在保存并加载…':'正在加载…';
@@ -1460,18 +1892,19 @@ $('#prev').onclick=()=>requestNavigation('previous');$('#next').onclick=()=>requ
 $('#cancelNavigate').onclick=closeNavigationConfirmation;
 $('#saveNavigate').onclick=()=>executeNavigation('save');$('#discardNavigate').onclick=()=>executeNavigation('discard');
 function appendSaveRow(label,counts){const row=document.createElement('tr');for(const value of[label,counts.pol0,counts.pol1,counts.total]){const cell=document.createElement('td');cell.textContent=value;row.appendChild(cell)}$('#saveRows').appendChild(row)}
-function showSaveConfirmation(summary){$('#saveRows').replaceChildren();appendSaveRow('Mean 公共层',summary.mean);for(const[beam,counts]of Object.entries(summary.beams))appendSaveRow(`${beam} 专属层`,counts);$('#saveExplanation').textContent=`nfile ${app.state.group.serial} 将生成 19 个逐-beam NPZ；每个最终 mask = Mean 公共层 ∪ 对应 beam 专属层。以下为归一化后的有效区域数，请确认。`;$('#saveConfirm').hidden=false;$('#confirmSave').focus()}
+function showSaveConfirmation(summary){review.saveScope=selectionContext();$('#saveRows').replaceChildren();appendSaveRow('Mean 公共层',summary.mean);for(const[beam,counts]of Object.entries(summary.beams))appendSaveRow(`${beam} · 等级 ${app.state.document.beam_quality_labels?.[beam]??0}`,counts);$('#saveExplanation').textContent=`nfile ${app.state.group.serial} 将生成 19 个逐-beam NPZ；每个最终 mask = Mean 公共层 ∪ 对应 beam 专属层。以下为归一化后的有效区域数，请确认。`;$('#saveConfirm').hidden=false;$('#confirmSave').focus()}
 $('#save').onclick=async()=>{try{const d=await action({action:'save_summary'});showSaveConfirmation(d.summary)}catch{}};
 function closeSaveConfirmation(){if(app.state?.busy)return;$('#saveConfirm').hidden=true;$('#save').focus()}
 $('#cancelSave').onclick=closeSaveConfirmation;
-$('#confirmSave').onclick=async()=>{const b=$('#confirmSave');b.disabled=true;b.textContent='正在保存…';try{const d=await action({action:'save'});$('#saveConfirm').hidden=true;toast(`已保存 JSON + ${Math.max(0,d.paths.length-1)} 个 beam NPZ`);$('#save').focus()}catch{}finally{b.disabled=false;b.textContent='确认并保存'}};
+$('#confirmSave').onclick=async()=>{const b=$('#confirmSave');b.disabled=true;b.textContent='正在保存…';try{const d=await action({action:'save',...review.saveScope});$('#saveConfirm').hidden=true;toast(`已保存 JSON + ${Math.max(0,d.paths.length-1)} 个 beam NPZ`);$('#save').focus();if($('#advance').checked&&app.state.index+1<app.state.group_count&&!app.state.dirty)requestNavigation('next')}catch{}finally{b.disabled=false;b.textContent='确认并保存'}};
 $('#contrast').onclick=()=>{app.contrast=(app.contrast+1)%4;app.colorRanges=[null,null];$('#contrastLabel').textContent=`对比度 ${app.contrast+1}/4`;renderAll()};
-$('#colorAuto').onclick=()=>{app.colorRanges=[null,null];scales.waterfall=[null,null];renderAll()};
+$('#colorAuto').onclick=()=>{review.color=null;app.colorRanges=[null,null];scales.waterfall=[null,null];renderAll()};
 function changeImageScale(delta){app.imageScaleIndex=Math.max(0,Math.min(IMAGE_SCALES.length-1,app.imageScaleIndex+delta));const scale=IMAGE_SCALES[app.imageScaleIndex];$('#dpiScale').textContent=`${scale.toFixed(2).replace(/\.?0+$/,'')}×`;renderAll()}
 $('#dpiDown').onclick=()=>changeImageScale(-1);$('#dpiUp').onclick=()=>changeImageScale(1);
 function changeAutoWidth(delta){app.autoWidth=Math.max(0,Math.min(4,app.autoWidth+delta));$('#rfiWidth').textContent=`${2*app.autoWidth+1} px`;renderAll()}
 $('#rfiThin').onclick=()=>changeAutoWidth(-1);$('#rfiThick').onclick=()=>changeAutoWidth(1);
 $('#both').onchange=()=>{
+  updateReviewBar();
   const drag=band.drag||app.drag;
   if(drag&&(drag.source==='waterfall'||(drag.source==='band'&&drag.kind==='time'))){
     drag.both=$('#both').checked;requestLocalDraw();
@@ -1509,17 +1942,23 @@ canvases.forEach((c,pol)=>{
   c.addEventListener('pointerdown',e=>{
     if(e.button!==0||band.drag||app.drag||!app.state?.ready||app.state.busy||app.scopePending||app.navigationPending||!$('#saveConfirm').hidden||!$('#navigateConfirm').hidden)return;
     const kind=gestureKind(e,app.mode),d=dataAt(c,e);
-    if(!e.altKey&&!e.shiftKey){const hit=colorbarHit(c,e,pol);if(hit){c.setPointerCapture(e.pointerId);app.colorRanges[pol]=[...(app.colorRanges[pol]||app.limits[pol])];app.colorDrag={pol,handle:hit.handle,base:hit.base};updateColorDrag(c,e,pol);return}}
+    if(!e.altKey&&!e.shiftKey){const hit=colorbarHit(c,e,pol);if(hit){review.color={pol,handle:hit.handle};c.setPointerCapture(e.pointerId);app.colorRanges[pol]=[...(app.colorRanges[pol]||app.limits[pol])];app.colorDrag={pol,handle:hit.handle,base:hit.base};updateColorDrag(c,e,pol);return}}
     if(!d.inside)return;
     if(!kind.startsWith('zoom-')&&kind!=='pan'&&(!viewIsClear()||!app.grid)){toast('正在更新清晰视图，请稍候再标记。');return}
     e.preventDefault();c.focus({preventScroll:true});c.setPointerCapture(e.pointerId);
-    app.hover=null;app.drag={source:'waterfall',pol,pointerId:e.pointerId,kind,both:$('#both').checked,start:d,now:d,base:{...app.view},remembered:false,context:selectionContext()};requestLocalDraw();
+    app.hover=null;review.color=null;
+    const drag=app.drag={source:'waterfall',pol,pointerId:e.pointerId,kind,extend:e.shiftKey,both:$('#both').checked,start:d,now:d,base:{...app.view},remembered:false,context:selectionContext()};
+    if(kind==='select'){
+      const hits=hitRegions(pol,cellAt(d)),selected=review.picked;
+      drag.moving=hits.find(hit=>selected&&selected.pol===pol&&hit.kind===selected.kind&&hit.index===selected.index&&hit.scope===selected.scope)||hits[0];
+    }
+    requestLocalDraw();
   });
   c.addEventListener('pointermove',e=>{
     if(updateColorDrag(c,e,pol))return;
     if(!app.state?.ready||!app.view)return;
     const d=dataAt(c,e),kind=gestureKind(e,app.mode);
-    c.style.cursor=colorbarHit(c,e,pol)?'ns-resize':kind==='zoom-frequency'?'ew-resize':kind==='zoom-time'?'ns-resize':kind==='pan'?'grab':'crosshair';
+    c.style.cursor=colorbarHit(c,e,pol)?'ns-resize':kind==='zoom-frequency'?'ew-resize':kind==='zoom-time'?'ns-resize':kind==='pan'?'grab':kind==='select'?'move':'crosshair';
     if(d.inside&&app.grid&&!app.state.busy&&!app.scopePending){const cell=cellAt(d);readWaterfallCell(pol,cell);if(!app.drag&&(!app.hover||app.hover.c!==cell.c||app.hover.r!==cell.r||app.hover.pol!==pol)){app.hover={...cell,pol};requestLocalDraw()}}
     if(!app.drag||app.drag.pol!==pol||app.drag.pointerId!==e.pointerId)return;
     app.drag.now=d;
@@ -1534,6 +1973,22 @@ canvases.forEach((c,pol)=>{
     if(!app.drag||app.drag.pol!==pol||app.drag.pointerId!==e.pointerId)return;
     const drag=app.drag,d=dataAt(c,e),p=plotRect(c);drag.now=d;app.drag=null;requestLocalDraw();
     const dx=Math.abs(d.x-drag.start.x),dy=Math.abs(d.y-drag.start.y),threshold=3*p.dpr;
+    if(app.mode==='inspect'&&drag.kind==='zoom-time'&&dx<threshold&&dy<threshold){inspectRecord(cellAt(d).r,true);return}
+    if(drag.kind==='select'){
+      if(!sufficientDrag(drag,d,p)){pickRegion(pol,cellAt(d));return}
+      if(!drag.moving||drag.context.group_key!==app.state.group.key||drag.context.revision!==app.state.revision||
+         drag.context.beam!==app.state.selected_beam||drag.context.view_mode!==app.state.view_mode)return;
+      const {dx,dy}=movePreview(drag);
+      review.picked=drag.moving;updateReviewBar();
+      if(dx||dy)await moveRegion(dx,dy);
+      return;
+    }
+    if(drag.kind==='inspect'){
+      const cells=selectedCells(drag);
+      if(dx<minimumDrag()*p.dpr&&dy<minimumDrag()*p.dpr)inspectRecord(cellAt(d).r,drag.extend);
+      else inspectCells(cells);
+      return;
+    }
     if(drag.kind==='pan'){navigationChanged(true);return}
     if(drag.kind.startsWith('zoom-')){
       if((drag.kind!=='zoom-time'&&dx<threshold)||(drag.kind!=='zoom-frequency'&&dy<threshold)){requestLocalDraw();return}
@@ -1550,8 +2005,10 @@ $('#spectrum').addEventListener('pointerdown',e=>{
   if(e.button!==0||!app.state?.ready||app.state.busy||app.scopePending||app.navigationPending||app.drag||band.drag||!$('#saveConfirm').hidden||!$('#navigateConfirm').hidden)return;
   const c=$('#spectrum'),d=dataAt(c,e);if(!d.inside)return;
   if(!app.grid||!viewIsClear()){toast('正在更新清晰视图，请稍候再标记。');return}
+  if(!e.altKey&&review.range&&!inspectionReady(app.spectrumData)){toast('局部谱正在更新');return}
+  review.color=null;
   e.preventDefault();c.focus({preventScroll:true});c.setPointerCapture(e.pointerId);app.hover=null;
-  app.drag={source:'spectrum',pol:0,pointerId:e.pointerId,kind:e.altKey?'zoom-frequency':'frequency',both:true,start:d,now:d,base:{...app.view},context:selectionContext()};requestLocalDraw();
+  app.drag={source:'spectrum',pol:0,range:review.range,pointerId:e.pointerId,kind:e.altKey?'zoom-frequency':'frequency',both:true,start:d,now:d,base:{...app.view},context:selectionContext()};requestLocalDraw();
 });
 $('#spectrum').addEventListener('pointermove',e=>{
   if(!app.state?.ready||!app.grid)return;const d=dataAt($('#spectrum'),e);
@@ -1564,7 +2021,7 @@ $('#spectrum').addEventListener('pointerup',async e=>{
   const moved=sufficientDrag(drag,d,p);app.spectrumDragged=moved;
   if(!moved)return;
   if(drag.kind==='zoom-frequency'){rememberView();app.view=rangeZoomView(drag.base,drag.kind,drag.start,d,app.state);navigationChanged(true);return}
-  try{await action(editPayload(drag))}catch{}
+  await commitProfileDrag(drag);
 });
 $('#spectrum').addEventListener('pointercancel',()=>{app.drag=null;app.spectrumDragged=true;requestLocalDraw()});
 $('#spectrum').addEventListener('pointerleave',()=>{if(!app.drag)clearCoordinates()});
@@ -1647,13 +2104,14 @@ function initBands(){
     canvas.addEventListener('pointerdown',event=>{
       if(!available()||event.button!==0||band.drag||event.altKey||event.ctrlKey||event.metaKey)return;
       const point=bandRecordAt(canvas,event);if(!point.inside)return;
-      const kind=event.shiftKey||app.mode==='zoom-time'?'zoom-time':'time';
-      if(kind==='time'&&(!viewIsClear()||!app.grid||!bandData())){
+      review.color=null;
+      const kind=event.shiftKey||app.mode==='zoom-time'?'zoom-time':app.mode==='inspect'&&!review.range?'inspect':'time';
+      if(kind==='time'&&(!viewIsClear()||!app.grid||!bandData()||(review.range&&!selectedProfile()))){
         toast('侧图正在更新，请稍后标记。');return;
       }
       event.preventDefault();canvas.focus({preventScroll:true});canvas.setPointerCapture(event.pointerId);
       app.hover=null;
-      band.drag={source:'band',kind,pol,id:event.pointerId,both:$('#both').checked,context:selectionContext(),
+      band.drag={source:'band',kind,pol,range:kind==='time'?review.range:null,id:event.pointerId,both:$('#both').checked,context:selectionContext(),
         start:point.t,end:point.t,startY:event.clientY,base:{...app.view}};requestLocalDraw();
     });
     canvas.addEventListener('pointermove',event=>{
@@ -1667,13 +2125,16 @@ function initBands(){
       band.drag=null;requestLocalDraw();if(!available())return;
       const {t}=bandRecordAt(canvas,event);
       drag.end=t;
+      if(drag.kind==='inspect'){
+        const [r0,r1]=bandRows(drag.start,t);
+        inspectCells({r0,r1,c0:0,c1:app.grid.frequency.length});return;
+      }
       if(Math.abs(event.clientY-drag.startY)<minimumDrag()){band.selected=readBand(pol,t);refreshRecordCard();return}
       if(drag.kind==='zoom-time'){
         const [low,high]=bandRows(drag.start,t);
         rememberView();app.view=constrainView({...drag.base,t0:low,t1:high},app.state);navigationChanged(true);return;
       }
-      if(!sameView(drag.base,app.view)||!viewIsClear()||!bandData())return;
-      try{await action(editPayload(drag))}catch{}
+      if(bandData())await commitProfileDrag(drag);
     });
     const cancel=event=>{if(band.drag?.pol===pol&&band.drag.id===event.pointerId){band.drag=null;requestLocalDraw()}};
     canvas.addEventListener('pointercancel',cancel);canvas.addEventListener('lostpointercapture',cancel);
@@ -1723,9 +2184,39 @@ addEventListener('keydown',e=>{
   if(e.key==='Escape'&&$('#displayOptions').open){
     e.preventDefault();$('#displayOptions').open=false;$('#settingsToggle').focus();return;
   }
-  if(e.target.matches('input,select,textarea')&&!['applyAuto','showAuto','both'].includes(e.target.id))return;
+  if(e.target.matches('input,select,textarea')&&!['applyAuto','showAuto','both','showManual','compareAll'].includes(e.target.id))return;
+  if(e.key==='Escape'&&!app.drag&&!band.drag&&!app.colorDrag){
+    review.color=null;
+    if(review.picked||review.range){$('#clearRange').click();return}
+    if(app.mode==='inspect'){setMode(review.previousTool||'frequency');return}
+  }
   if(e.key==='Escape'){app.drag=null;app.colorDrag=null;band.drag=null;$('#displayOptions').open=false;requestLocalDraw();return}
-  if(app.state?.busy||app.scopePending||app.navigationPending||e.repeat||!app.state?.ready)return;
+  if(app.state?.busy||app.scopePending||app.navigationPending||!app.state?.ready||e.defaultPrevented)return;
+  if(!app.drag&&!band.drag&&app.grid){
+    const step={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,1],ArrowDown:[0,-1]}[e.key];
+    if(review.picked&&step){e.preventDefault();moveRegion(...step);return}
+    if(step&&review.color&&step[1]){
+      e.preventDefault();
+      const {pol,handle}=review.color,v=[...(app.colorRanges[pol]||app.limits[pol])];
+      v[handle==='lo'?0:1]+=step[1]*(v[1]-v[0])*.005;
+      adjustColors(pol,...v);return;
+    }
+    if(step&&step[0]&&app.referenceFrequency!=null){
+      e.preventDefault();
+      const i=Math.max(0,Math.min(app.grid.frequency.length-1,channelAt(app.referenceFrequency)+step[0]));
+      const f=app.referenceFrequency=app.grid.frequency[i],v=app.view;
+      if(f<v.f0||f>v.f1){
+        const shift=f-(v.f0+v.f1)/2;
+        app.view=constrainView({...v,f0:v.f0+shift,f1:v.f1+shift},app.state);navigationChanged(true);
+      }
+      readSpectrumCell(i);requestLocalDraw();return;
+    }
+    if(step&&step[1]&&band.selected!=null&&!e.target.id?.startsWith('band')){
+      e.preventDefault();band.selected=Math.max(0,Math.min(app.state.shape[0]-1,band.selected+step[1]));
+      refreshRecordCard();requestLocalDraw();return;
+    }
+  }
+  if(e.repeat)return;
   const binding=shortcutFromEvent(e),item=SHORTCUTS.find(a=>binding&&keyBindings[a.id]===binding);
   if(!item||band.resizing)return;
   if(band.drag&&(band.drag.kind!=='time'||item.id!=='both')){e.preventDefault();return}
@@ -1739,6 +2230,7 @@ addEventListener('keydown',e=>{
 });
 addEventListener('beforeunload',event=>{if(app.state?.dirty||app.navigationPending||app.state?.phase==='saving'){event.preventDefault();event.returnValue=''}});
 initLayout();
+initReview();
 initSettingsTabs();
 initShortcuts();
 new ResizeObserver(()=>{if(app.state?.ready)navigationChanged()}).observe($('.plot-stack'));

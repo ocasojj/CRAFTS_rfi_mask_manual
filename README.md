@@ -30,7 +30,7 @@ Activate a Python environment with NumPy, Astropy, Pillow and Tornado.
 To try the Web editor locally with synthetic observations, run:
 
 ```bash
-python create_cell_demo.py demo
+python create_cell_demo.py --review demo
 python crafts_tod_native_web.py 0001 --input-dir demo/data --mask-dir demo/masks_demo \
   --one-channel-dir demo/one_channel_rfi_v2_products \
   --sat1380-dir demo/satellite_rfi_1380_products --require-all-auto-masks
@@ -75,11 +75,19 @@ python crafts_tod_visual_mask.py 2 --input-dir /path/to/stripe \
 
 ## Controls
 
-The controls below describe both implementations. The native browser UI is the
-recommended interface; its complete workflow, Mean/Single authoring scopes,
-interactive spectrum scaling, draggable colorbar handles, save confirmation,
-and troubleshooting are documented in the
-[Chinese user guide](docs/USER_GUIDE_CN.md).
+### Native Web editor
+
+- Press `W` and select a waterfall region. The bottom plot averages its records
+  and the side plots average its channels. Drag either profile to flag only
+  the overlap with that selection. Press Esc to restore full-range marking.
+- Use `E` to move a mask, `G` to pan and `D` to drag over whole regions to remove.
+  In Single view, moving or removing a shared region affects only that beam.
+- Use `P` for both polarizations, `M` for manual overlays and `[` / `]` for files.
+  Existing shortcuts take priority over new defaults.
+
+See the [Chinese user guide](docs/USER_GUIDE_CN.md) for the full workflow.
+
+### Desktop controls
 
 - `Freq` or `f`: drag a frequency interval that applies to all records.
 - `Time` or `t`: drag a record interval that applies to all frequencies.
@@ -123,6 +131,11 @@ OneChannel/SAT1380; downstream modules combine those independent products when
 needed. A reviewed clean nfile still writes all-zero products with
 `reviewed_clean=True`, which distinguishes it from a missing/unreviewed mask.
 
+For compatibility, the Web editor expands shared regions with beam exceptions
+into the applicable per-beam JSON layers. Keep matching `*.review` files with
+the JSON to retain editable exceptions and quality grades. A legacy editor
+can read the masks, but rewriting the JSON invalidates its review metadata.
+
 The mask can be expanded or applied in later processing without loading the GUI:
 
 ```python
@@ -132,7 +145,8 @@ document = load_mask_document(mask_json_path, group)
 masked_tod = apply_mask(tod_time_frequency_pol, frequency_mhz, document)
 ```
 
-Use `build_mask(...)` when a Boolean mask is preferred over NaN-filled data.
+Use `build_mask(...)` for a Boolean mask. Pass `beam="M01"` (or the desired
+beam) to include private layers and shared regions applicable to that beam.
 
 ## Validation
 
@@ -145,10 +159,19 @@ python crafts_tod_visual_mask.py --validate
 Run the small mask-model tests:
 
 ```bash
-python -m pytest -q test_crafts_tod_mask.py
+python -m pytest -q test_crafts_tod_mask.py test_crafts_tod_native_web.py
+python -m unittest test_native_cells test_native_navigation test_native_review
+node --test test_web_zoom_ui.cjs
 ```
 
 ## Update Log
+
+### 2026-12-18 — Web mask review
+
+- Inspect linked spectra and time profiles and limit profile edits to the selection.
+- Move regions, exclude individual beams and preview manually filtered means.
+- Preserve legacy masks, grade beams and guard saves against conflicting writes.
+- Add direct file navigation, optional timers and shortcut migration.
 
 ### 2026-11-21 — Short beam tails
 

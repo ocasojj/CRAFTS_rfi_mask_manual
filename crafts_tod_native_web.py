@@ -30,24 +30,25 @@ from PIL import Image
 import tornado.ioloop
 import tornado.web
 
+from crafts_tod_review import delete_intersections, edit_region, publish, read_review
 from crafts_tod_mask import (
+    REGION_FIELDS,
+    beam_layers_for,
     AutoMaskDirectories,
     BeamAveragedTod,
     MaskDocument,
     PolarizationMask,
     SingleBeamTod,
-    beam_mask_path,
     discover_groups,
     load_beam_averaged_tod_with_auto_masks,
     load_single_beam_tod_with_auto_masks,
-    load_mask_document,
     mask_document_region_summary,
     mask_path,
     masked_time_average,
     masked_frequency_average,
+    masked_projections,
     normalize_document,
     save_beam_mask_products,
-    save_mask_document,
 )
 
 
@@ -139,27 +140,30 @@ def _mask_pool(
     return thickened
 
 
+def _mask_display_grid(sample, y, x, frequency, layers):
+    """Apply only projected cells, without expanding a full native mask per pan."""
+    frequencies = frequency[x]
+    for layer in layers:
+        for lo, hi in layer.frequency_ranges_mhz:
+            sample[:, frequencies.searchsorted(lo):frequencies.searchsorted(hi, 'right')] = np.nan
+        for start, stop in layer.time_ranges_records:
+            sample[y.searchsorted(start):y.searchsorted(stop)] = np.nan
+        for box in layer.boxes:
+            start, stop = box['records']
+            lo, hi = box['frequency_mhz']
+            sample[y.searchsorted(start):y.searchsorted(stop),
+                   frequencies.searchsorted(lo):frequencies.searchsorted(hi, 'right')] = np.nan
+
+
 def display_scale_samples(values, rows, columns, frequency, layers, value_mask):
     """Select finite unmarked samples for display limits on the current viewport."""
     def collect(y, x):
         sample = values[np.ix_(y, x)]
-        valid = np.isfinite(sample)
         if value_mask is not None:
-            valid &= ~value_mask[np.ix_(y, x)]
-        frequencies = frequency[x]
-        for layer in layers:
-            for lo, hi in layer.frequency_ranges_mhz:
-                valid[:, frequencies.searchsorted(lo):frequencies.searchsorted(hi, 'right')] = False
-            for start, stop in layer.time_ranges_records:
-                valid[y.searchsorted(start):y.searchsorted(stop)] = False
-            for box in layer.boxes:
-                start, stop = box['records']
-                lo, hi = box['frequency_mhz']
-                valid[y.searchsorted(start):y.searchsorted(stop),
-                      frequencies.searchsorted(lo):frequencies.searchsorted(hi, 'right')] = False
-        return sample[valid]
+            sample[value_mask[np.ix_(y, x)]] = np.nan
+        _mask_display_grid(sample, y, x, frequency, layers)
+        return sample[np.isfinite(sample)]
 
-    # Count a resolved cell once even when it covers many display pixels.
     y, x = np.unique(rows), np.unique(columns)
     dy, dx = max(1, (len(y)+511)//512), max(1, (len(x)+767)//768)
     finite = collect(y[::dy], x[::dx])
@@ -186,6 +190,7 @@ def render_view_image(
     vmax: float | None = None,
     cell_view: tuple[np.ndarray, float, float, float, float] | None = None,
     scale_selection=None,
+    hide_manual=False,
     with_scale_count=False,
 ) -> tuple[bytes, float, float, float, float] | tuple[bytes, float, float, float, float, int]:
     width = max(1, min(int(width), 3200))
@@ -206,6 +211,8 @@ def render_view_image(
             raise ValueError("value_mask must match values")
         sampled = sampled.copy()
         sampled[value_mask[np.ix_(yi, xi)]] = np.nan
+    if hide_manual and scale_selection is not None:
+        _mask_display_grid(sampled, yi, xi, *scale_selection)
     finite = (sampled[np.isfinite(sampled)] if scale_selection is None else
               display_scale_samples(values, yi, xi, *scale_selection, value_mask))
     percentiles = ((0.5, 99.5), (1.0, 99.0), (2.0, 98.0), (5.0, 95.0))
@@ -330,6 +337,12 @@ class NativeMaskState:
         self.image_cache: dict[
             tuple[Any, ...], tuple[bytes, float, float, float, float, int]
         ] = {}
+        self.disk_signature = None
+        self.manual_mean = False
+        self.mean_cache = None
+        self.mean_pending = False
+        self.mean_epoch = 0
+        self.progress = 0
         self.load_token = 0
         self._log(self.message, "starting", True)
 
@@ -367,6 +380,10 @@ class NativeMaskState:
                             "input_dir": str(Path(self.args.input_dir).resolve()),
                             "mask_dir": str(Path(self.args.mask_dir).resolve())},
                 "phase": self.phase,
+                "progress": self.progress,
+                "manual_mean": self.manual_mean,
+                "mean_pending": self.mean_pending,
+                "mean_epoch": self.mean_epoch,
                 "busy": self.busy,
                 "message": self.message,
                 "ready": ready,
@@ -424,6 +441,9 @@ class NativeMaskState:
             self.load_token += 1
             token = self.load_token
             self.aggregate = None
+            self.mean_cache = None
+            self.manual_mean = self.mean_pending = False
+            self.progress = 0
             self.frequency = np.empty(0)
             self.mjd = np.empty(0)
             self.spectra = {
@@ -442,13 +462,17 @@ class NativeMaskState:
             self._log(f"Loading {self.group.scan_name}:{self.group.serial} (19 beams)", "loading", True)
         loop = asyncio.get_running_loop()
         try:
+            def loading(message):
+                self.progress += 1
+                self._log(message, "loading", True)
+
             aggregate = await loop.run_in_executor(
                 self.executor,
                 lambda: load_beam_averaged_tod_with_auto_masks(
                     self.group,
                     AutoMaskDirectories(self.args.one_channel_dir, self.args.sat1380_dir),
                     block_records=self.args.block_records,
-                    progress=lambda message: self._log(message, "loading", True),
+                    progress=loading,
                     require_all_masks=self.args.require_all_auto_masks,
                     allow_short_tail=True,
                 ),
@@ -462,7 +486,7 @@ class NativeMaskState:
                 for beam, records in aggregate.native_record_counts.items():
                     if records < len(self.mjd):
                         self._log(f"{beam}: {records}/{len(self.mjd)} records; missing tail excluded from mean and export")
-                self.document = load_mask_document(mask_path(self.args.mask_dir, self.group), self.group)
+                self.document, self.disk_signature = read_review(self.args.mask_dir, self.group)
                 self.document.auto_mask_files = aggregate.auto_mask_files
                 self.local_medians = []
                 for pol in (0, 1):
@@ -474,7 +498,7 @@ class NativeMaskState:
                 self.undo_stack.clear()
                 self.dirty = False
                 self.revision += 1
-                self._log(f"Ready: {self.group.scan_name}:{self.group.serial}; drag to create a manual mask", "ready", False)
+                self._log(f"{self.group.scan_name} · {self.group.serial} 已载入", "ready", False)
             self.schedule_spectrum()
         except Exception as error:
             self._log(f"ERROR: {error}", "error", False)
@@ -483,16 +507,20 @@ class NativeMaskState:
                 raise
 
     async def navigate(self, direction: str, resolution: str, group_key: str,
-                       revision: int) -> dict[str, Any]:
+                       revision: int, target_index: int | None = None) -> dict[str, Any]:
         """Resolve unsaved edits before changing groups; retain the current group on failure."""
         with self.lock:
             if self.busy or self.navigation_busy or self.aggregate is None:
                 raise ValueError("当前操作尚未完成，请稍后再切换。")
             if group_key != self.group.key or revision != self.revision:
                 raise ValueError("当前条目或标记已变化，请取消后重新选择跳转。")
-            if direction not in {"previous", "next"} or resolution not in {"ask", "save", "discard"}:
+            if direction not in {"previous", "next", "jump"} or resolution not in {"ask", "save", "discard"}:
                 raise ValueError("无效的跳转选项。")
             target = (self.index + (-1 if direction == "previous" else 1)) % len(self.groups)
+            if direction == "jump":
+                if type(target_index) is not int or not 0 <= target_index < len(self.groups):
+                    raise ValueError("无效的 nfile")
+                target = target_index
             if target == self.index:
                 return {"saved": False, "paths": []}
             if self.dirty and resolution == "ask":
@@ -505,7 +533,8 @@ class NativeMaskState:
             # Snapshot after a successful save: a failed load must not undo that save.
             fields = ("index", "aggregate", "frequency", "mjd", "document", "dirty",
                       "view_mode", "selected_beam", "single", "single_medians", "single_spectra",
-                      "spectra", "local_medians", "spectrum_revision", "spectrum_content_revision")
+                      "spectra", "local_medians", "spectrum_revision", "spectrum_content_revision",
+                      "disk_signature", "mean_cache", "manual_mean", "mean_pending", "mean_epoch")
             with self.lock:
                 previous = {name: getattr(self, name) for name in fields}
                 previous["undo_stack"] = list(self.undo_stack)
@@ -547,6 +576,11 @@ class NativeMaskState:
             request_token = self._view_request_token
             load_token = self.load_token
             aggregate = self.aggregate
+            if self.manual_mean:
+                self.manual_mean = False
+                self.mean_cache = None
+                self.mean_epoch += 1
+                self.schedule_spectrum()
             self.selected_beam = beam
             if self.single is not None and self.single.beam == beam:
                 self.view_mode = "single"
@@ -633,6 +667,17 @@ class NativeMaskState:
             pol = int(payload["pol"])
             targets = (0, 1) if bool(payload.get("both")) else (pol,)
             cells = payload.get("cells")
+            if "inspection_bounds" in payload:
+                # A local spectrum or time-profile edit must never fall back to
+                # a full frequency/time strip, even on a malformed request.
+                selection = payload["inspection_bounds"]
+                if mode != "box" or not isinstance(cells, dict) or not isinstance(selection, dict):
+                    raise ValueError("局部谱只能在取谱框内写入矩形标记。")
+                for axis, size in (("c", len(self.frequency)), ("r", len(self.mjd))):
+                    lo, hi = selection.get(axis+"0"), selection.get(axis+"1")
+                    a, b = cells.get(axis+"0"), cells.get(axis+"1")
+                    if any(type(v) is not int for v in (lo, a, b, hi)) or not 0 <= lo <= a < b <= hi <= size:
+                        raise ValueError("标记超出取谱范围，未写入。")
             if cells is not None:
                 if (payload.get("group_key") != self.group.key or payload.get("revision") != self.revision
                         or payload.get("view_mode") != self.view_mode
@@ -663,36 +708,69 @@ class NativeMaskState:
                 stop = min(stop, length)
             if (x1 < x0 if cells is not None else x1 <= x0) or stop <= start:
                 raise ValueError("Empty selection")
-            self._push_undo()
-            if self.view_mode == "single":
-                layers = self.document.beam_polarizations.setdefault(
-                    self.selected_beam,
-                    [PolarizationMask(), PolarizationMask()],
-                )
-                scope_label = self.selected_beam
+            beam = self.selected_beam if self.view_mode == "single" else None
+            scope_label = beam or "Mean"
+            if mode == "delete":
+                draft = copy.deepcopy(self.document)
+                removed = delete_intersections(draft, beam, targets, self.frequency, x0, x1, start, stop)
+                if not removed:
+                    return
+                self._push_undo()
+                self.document = draft
             else:
-                layers = self.document.polarizations
-                scope_label = "Mean"
-            for target in targets:
-                item = layers[target]
-                if mode == "frequency":
-                    item.frequency_ranges_mhz.append([x0, x1])
-                elif mode == "time":
-                    item.time_ranges_records.append([start, stop])
-                elif mode == "box":
-                    item.boxes.append({"frequency_mhz": [x0, x1], "records": [start, stop]})
-                elif mode == "delete":
-                    item.frequency_ranges_mhz = [r for r in item.frequency_ranges_mhz if r[1] < x0 or r[0] > x1]
-                    item.time_ranges_records = [r for r in item.time_ranges_records if r[1] <= start or r[0] >= stop]
-                    item.boxes = [b for b in item.boxes if b["frequency_mhz"][1] < x0 or b["frequency_mhz"][0] > x1 or b["records"][1] <= start or b["records"][0] >= stop]
-                else:
+                if mode not in {"frequency", "time", "box"}:
                     raise ValueError(f"Unknown edit mode: {mode}")
+                self._push_undo()
+                layers = (self.document.beam_polarizations.setdefault(
+                    beam, [PolarizationMask(), PolarizationMask()]
+                ) if beam else self.document.polarizations)
+                for target in targets:
+                    item = layers[target]
+                    if mode == "frequency":
+                        item.frequency_ranges_mhz.append([x0, x1])
+                    elif mode == "time":
+                        item.time_ranges_records.append([start, stop])
+                    else:
+                        item.boxes.append({"frequency_mhz": [x0, x1], "records": [start, stop]})
             normalize_document(self.document)
             self.document.done = False
             self.dirty = True
             self.revision += 1
-            self._log(f"Manual {mode} edit added to {scope_label} ({'both pols' if len(targets) == 2 else f'pol {pol}'})", "ready", False)
+            if mode == "delete":
+                self._log(f"{scope_label} · 已取消 {removed} 处标记", "ready", False)
+            else:
+                self._log(f"Manual {mode} edit added to {scope_label} ({'both pols' if len(targets) == 2 else f'pol {pol}'})", "ready", False)
         self.schedule_spectrum()
+
+    def check_scope(self, payload):
+        if (self.aggregate is None or payload.get("group_key") != self.group.key
+                or payload.get("revision") != self.revision or payload.get("view_mode") != self.view_mode
+                or payload.get("beam") != self.selected_beam):
+            raise ValueError("数据或标记已更新，请重新选择。")
+
+    def review_edit(self, payload):
+        with self.lock:
+            self.check_scope(payload)
+            draft = copy.deepcopy(self.document)
+            beam = self.selected_beam if self.view_mode == "single" else None
+            selection = None
+            if payload["action"] == "quality":
+                target, label = payload["target"], payload["label"]
+                if target not in self.group.beams or (beam and beam != target):
+                    raise ValueError("请选择当前 beam")
+                draft.beam_quality_labels[target] = label
+                normalize_document(draft)
+            else:
+                records = self.aggregate.native_record_counts.get(beam, len(self.mjd))
+                selection = edit_region(draft, payload, self.frequency, records, beam)
+            self._push_undo()
+            self.document = draft
+            self.document.done = False
+            self.dirty = True
+            self.revision += 1
+        if payload["action"] == "region":
+            self.schedule_spectrum()
+        return selection
 
     def save_summary(self) -> dict[str, object]:
         with self.lock:
@@ -710,7 +788,7 @@ class NativeMaskState:
 
     def revert(self) -> None:
         with self.lock:
-            self.document = load_mask_document(mask_path(self.args.mask_dir, self.group), self.group)
+            self.document, self.disk_signature = read_review(self.args.mask_dir, self.group)
             if self.aggregate is not None:
                 self.document.auto_mask_files = self.aggregate.auto_mask_files
             self.undo_stack.clear()
@@ -730,16 +808,19 @@ class NativeMaskState:
             frequency = self.frequency.copy()
             mjd = self.mjd.copy()
             native_counts = self.aggregate.native_record_counts.copy()
+            self.progress = 0
             self._log("Saving manual JSON and 19 per-beam NPZ products", "saving", True)
         json_target = mask_path(self.args.mask_dir, group)
 
-        def write() -> list[Path]:
-            save_mask_document(json_target, document)
-            return save_beam_mask_products(self.args.mask_dir, group=group, frequency_mhz=frequency, mjd=mjd,
-                                           document=document, json_path=json_target, native_record_counts=native_counts or None)
+        def export(stage, draft):
+            return save_beam_mask_products(
+                stage, group=group, frequency_mhz=frequency, mjd=mjd, document=document,
+                json_path=draft, source_path=json_target, native_record_counts=native_counts or None,
+                progress=lambda count: setattr(self, "progress", count))
 
         try:
-            paths = await asyncio.get_running_loop().run_in_executor(self.executor, write)
+            paths, self.disk_signature = await asyncio.get_running_loop().run_in_executor(
+                self.executor, publish, self.args.mask_dir, group, document, self.disk_signature, export)
             with self.lock:
                 self.document = document
                 self.dirty = False
@@ -750,6 +831,20 @@ class NativeMaskState:
             self._log(f"SAVE ERROR: {error}", "ready", False)
             raise
 
+    def mean_grid(self, auto):
+        if self.manual_mean and self.mean_cache:
+            return self.mean_cache[2 if auto else 1]
+        return self.aggregate.auto_masked_mean if auto else self.aggregate.raw_mean
+
+    def private_layers(self):
+        result = {}
+        if self.manual_mean:
+            for beam in self.group.beams:
+                layers = beam_layers_for(self.document, beam)
+                if any(getattr(layer, k) for layer in layers for k in REGION_FIELDS):
+                    result[beam] = layers
+        return result
+
     def schedule_spectrum(self) -> None:
         with self.lock:
             if self.aggregate is None:
@@ -759,6 +854,13 @@ class NativeMaskState:
             # another full-array calculation to the data executor.
             self._spectrum_request_token += 1
             self.profile_cache.clear()
+            layers = self.private_layers()
+            self.mean_pending = bool(layers and (not self.mean_cache or layers != self.mean_cache[0]))
+            if self.manual_mean:
+                self.mean_epoch += 1
+                self.image_cache.clear()
+            if not layers:
+                self.mean_cache = None
             if self._spectrum_task is not None and not self._spectrum_task.done():
                 return
 
@@ -778,6 +880,9 @@ class NativeMaskState:
                         document = copy.deepcopy(self.document)
                         frequency = self.frequency
                         single = self.single
+                        group, medians = self.group, tuple(self.local_medians)
+                        layers = copy.deepcopy(self.private_layers())
+                        cached = self.mean_cache
 
                     def calculate_all():
                         # Loading/saving can occupy the executor during the
@@ -789,9 +894,27 @@ class NativeMaskState:
                                 or load_token != self.load_token
                             ):
                                 return None
+                        cache = cached
+                        if layers and (not cached or layers != cached[0]):
+                            def progress(message):
+                                if token != self._spectrum_request_token or load_token != self.load_token:
+                                    raise InterruptedError("Mean preview superseded")
+                                self._log(message)
+                            try:
+                                filtered = load_beam_averaged_tod_with_auto_masks(
+                                    group, AutoMaskDirectories(self.args.one_channel_dir, self.args.sat1380_dir),
+                                    block_records=self.args.block_records, progress=progress, allow_short_tail=True,
+                                    require_all_masks=self.args.require_all_auto_masks, manual_layers=layers)
+                            except InterruptedError:
+                                return None
+                            for pol, median in enumerate(medians):
+                                filtered.raw_mean[:, :, pol] -= median
+                                filtered.auto_masked_mean[:, :, pol] -= median
+                            cache = layers, filtered.raw_mean, filtered.auto_masked_mean
+                        raw, clean = cache[1:] if cache else (aggregate.raw_mean, aggregate.auto_masked_mean)
                         mean_result = {
-                            False: masked_time_average(aggregate.raw_mean, frequency, document),
-                            True: masked_time_average(aggregate.auto_masked_mean, frequency, document),
+                            False: masked_time_average(raw, frequency, document),
+                            True: masked_time_average(clean, frequency, document),
                         }
                         single_result = None
                         if single is not None:
@@ -804,7 +927,7 @@ class NativeMaskState:
                                     additional_mask=single.union_mask, beam=single.beam,
                                 ),
                             }
-                        return mean_result, single_result
+                        return mean_result, single_result, cache
 
                     result = await asyncio.get_running_loop().run_in_executor(
                         self.executor, calculate_all
@@ -819,7 +942,12 @@ class NativeMaskState:
                             or load_token != self.load_token
                         ):
                             continue
-                        self.spectra, single_result = result
+                        self.spectra, single_result, self.mean_cache = result
+                        if self.mean_pending:
+                            self.mean_pending = False
+                            self.mean_epoch += 1
+                            self.image_cache.clear()
+                            self._log("逐 beam 人工过滤已更新")
                         if single is self.single and single_result is not None:
                             self.single_spectra = single_result
                         # Save changes the UI/status revision but not the
@@ -829,6 +957,11 @@ class NativeMaskState:
                         self.spectrum_revision += 1
                         return
             except Exception as error:
+                if self.mean_pending:
+                    self.mean_pending = self.manual_mean = False
+                    self.mean_cache = None
+                    self.mean_epoch += 1
+                    asyncio.get_running_loop().call_soon(self.schedule_spectrum)
                 self._log(f"SPECTRUM ERROR: {error}")
                 traceback.print_exc()
             finally:
@@ -880,6 +1013,7 @@ class NativeMaskState:
                 # Keep every channel: viewport-only zoom is performed locally
                 # and must not permanently omit narrow RFI or NaN gaps.
                 "frequency": self.frequency.tolist(),
+                "elapsed": ((self.mjd - self.mjd[0]) * 86400).tolist() if len(getattr(self, "mjd", [])) else [],
                 "pol0": serialized_pol(selected, medians, 0),
                 "pol1": serialized_pol(selected, medians, 1),
             }
@@ -890,6 +1024,39 @@ class NativeMaskState:
                 payload["mean_ready"] = bool(payload["mean_pol0"])
                 payload["mean_scope"] = "global_manual_only"
             return payload
+
+    def extract(self, payload, bounds, epoch, with_profile=False):
+        """Average only the requested native cells, keeping global record offsets."""
+        c0, c1, r0, r1 = bounds
+        with self.lock:
+            if (self.aggregate is None or self.busy or self.mean_pending
+                    or epoch != self._spectrum_request_token or payload["group_key"] != self.group.key
+                    or payload["view_mode"] != self.view_mode):
+                raise ValueError("选区已更新")
+            if not (0 <= c0 < c1 <= len(self.frequency) and 0 <= r0 < r1 <= len(self.mjd)):
+                raise ValueError("选区超出数据范围")
+            auto = payload["apply_auto"]
+            extra, beam = None, None
+            if self.view_mode == "single":
+                beam = payload["view_label"]
+                if self.single is None or beam != self.single.beam:
+                    raise ValueError("beam 已切换")
+                grid, medians = self.single.raw, self.single_medians
+                if auto:
+                    extra = self.single.union_mask[r0:r1, c0:c1]
+            else:
+                grid, medians = self.mean_grid(auto), self.local_medians
+            freq = self.frequency[c0:c1]
+            doc = copy.deepcopy(self.document)
+        def curves(values):
+            return [[float(x) if np.isfinite(x) else None for x in col] for col in (values + medians).T]
+
+        cutout = grid[r0:r1, c0:c1]
+        if not with_profile:
+            return curves(masked_time_average(cutout, freq, doc, extra, beam, offset=r0))
+        values, profile, counts = masked_projections(cutout, freq, doc, extra, beam, offset=r0)
+        return curves(values), {"mean_k": curves(profile), "valid_channels": counts.T.tolist(),
+                                "total_channels": c1 - c0, "first_record": r0}
 
     async def band_profile(self, spectrum):
         """Compute only the requested visible profile. Serialise concurrent misses."""
@@ -913,7 +1080,7 @@ class NativeMaskState:
                     return self.profile_cache[key]
                 extra = None
                 if beam is None:
-                    values = self.aggregate.auto_masked_mean if auto else self.aggregate.raw_mean
+                    values = self.mean_grid(auto)
                     offsets = self.local_medians
                 else:
                     values = self.single.raw
@@ -971,15 +1138,15 @@ class NativeMaskState:
                 offset = self.single_medians[pol]
                 total = int(r < self.aggregate.native_record_counts.get(beam, len(self.mjd)))
             else:
-                values = self.aggregate.auto_masked_mean if apply_auto else self.aggregate.raw_mean
+                values = self.mean_grid(apply_auto)
                 value = float(values[r, c, pol])
                 auto_count = int(self.aggregate.union_flagged_beam_count[r, c, pol])
                 offset = self.local_medians[pol]
                 counts = self.aggregate.native_record_counts
                 total = sum(r < length for length in counts.values()) if counts else len(self.group.beams)
             layers = [self.document.polarizations[pol]]
-            if view_mode == "single" and beam in self.document.beam_polarizations:
-                layers.append(self.document.beam_polarizations[beam][pol])
+            if view_mode == "single":
+                layers.append(beam_layers_for(self.document, beam)[pol])
             frequency = float(self.frequency[c])
             manual_bad = any(
                 any(a <= frequency <= b for a, b in layer.frequency_ranges_mhz)
@@ -988,6 +1155,8 @@ class NativeMaskState:
                        and box["records"][0] <= r < box["records"][1] for box in layer.boxes)
                 for layer in layers
             )
+            if view_mode == "mean" and self.manual_mean and manual_bad:
+                value = float("nan")
             return {"group_key": self.group.key, "revision": self.revision,
                     "view_mode": view_mode, "beam": beam, "apply_auto": apply_auto,
                     "c": c, "r": r, "pol": pol, "frequency_mhz": frequency,
@@ -1034,22 +1203,23 @@ class NativeMaskState:
             else:
                 view_mode = "mean"
                 beam = ""
-                values = self.aggregate.auto_masked_mean[:, :, pol] if apply_auto else self.aggregate.raw_mean[:, :, pol]
+                values = self.mean_grid(apply_auto)[:, :, pol]
                 value_mask = None
                 auto = self.aggregate.union_flagged_beam_count[:, :, pol] if show_auto else None
                 auto_total_beams = 19
             adapt = bool(int(params.get("clean_scale", 0)))
-            key = (self.load_token, self._spectrum_request_token if adapt else None,
+            key = (self.load_token, self.mean_epoch, self._spectrum_request_token if adapt else None,
                    view_mode, beam, pol, x0, x1, y0, y1, width, height, apply_auto, show_auto, contrast, auto_width, vmin, vmax,
                    (f0, f1, t0, t1) if cells else None)
             cached = self.image_cache.get(key)
             if cached is not None:
                 return cached
             selection = None
-            if adapt:
+            hide_manual = view_mode == "mean" and self.manual_mean
+            if adapt or hide_manual:
                 layers = [self.document.polarizations[pol]]
                 if view_mode == "single" and beam in self.document.beam_polarizations:
-                    layers.append(self.document.beam_polarizations[beam][pol])
+                    layers.append(beam_layers_for(self.document, beam)[pol])
                 selection = self.frequency, copy.deepcopy(layers)
         result = render_view_image(
             values,
@@ -1068,6 +1238,7 @@ class NativeMaskState:
             vmax=vmax,
             cell_view=cell_view,
             scale_selection=selection,
+            hide_manual=hide_manual,
             with_scale_count=True,
         )
         with self.lock:
@@ -1102,11 +1273,32 @@ class StateHandler(BaseHandler):
 
 class SpectrumHandler(BaseHandler):
     async def get(self) -> None:
-        payload = self.state.spectrum_payload(
-            bool(int(self.get_argument("apply_auto", "1"))),
-            self.get_argument("view_mode", "mean"), self.get_argument("beam", None),
-        )
-        if self.get_argument("include_profile", "0") == "1" and payload["selected_ready"] and not payload["updating"]:
+        # Inspection changes the selected rows, not the full curves. Avoid
+        # serializing the entire grid/beam reference again for each click.
+        only = self.get_argument("only", "") == "inspection"
+        with_profile = self.get_argument("include_profile", "0") == "1"
+        auto = bool(int(self.get_argument("apply_auto", "1")))
+        view = self.get_argument("view_mode", "mean")
+        beam = self.get_argument("beam", None)
+        payload = {} if only else self.state.spectrum_payload(auto, view, beam)
+        if self.get_argument("inspect", "") and not payload.get("updating"):
+            try:
+                bounds = [int(x) for x in self.get_argument("inspect").split(",")]
+                epoch = int(self.get_argument("epoch"))
+                group = self.get_argument("group")
+                if not only and group != payload["group_key"]:
+                    raise ValueError("nfile 已更新")
+                context = {"group_key": group, "view_mode": view, "view_label": beam, "apply_auto": auto}
+                result = await asyncio.get_running_loop().run_in_executor(
+                    self.state.render_executor, self.state.extract, context, bounds, epoch, with_profile)
+                if with_profile:
+                    payload["inspection"], payload["inspect_profile"] = result
+                else:
+                    payload["inspection"] = result
+            except ValueError as error:
+                self.write_json({"error": str(error)}, 409)
+                return
+        if not only and with_profile and payload["selected_ready"] and not payload["updating"]:
             payload["band_profile"] = await self.state.band_profile(payload)
         self.write_json(payload)
 
@@ -1148,15 +1340,27 @@ class ActionHandler(BaseHandler):
             if action == "navigate":
                 result.update(await self.state.navigate(
                     str(payload.get("direction", "")), str(payload.get("resolution", "ask")),
-                    str(payload.get("group_key", "")), payload.get("revision"),
+                    str(payload.get("group_key", "")), payload.get("revision"), payload.get("target_index"),
                 ))
             elif action == "edit":
                 self.state.edit(payload)
+            elif action in ("region", "quality"):
+                result["selection"] = self.state.review_edit(payload)
+            elif action == "manual_mean":
+                self.state.check_scope(payload)
+                if self.state.view_mode != "mean" or type(payload["enabled"]) is not bool:
+                    raise ValueError("仅适用于 Mean 视图")
+                self.state.manual_mean = payload["enabled"]
+                self.state.revision += 1
+                self.state.mean_epoch += 1
+                self.state.schedule_spectrum()
             elif action == "undo":
                 self.state.undo()
             elif action == "revert":
                 self.state.revert()
             elif action == "save":
+                if "revision" in payload:
+                    self.state.check_scope(payload)
                 result["paths"] = await self.state.save()
             elif action == "save_summary":
                 result["summary"] = self.state.save_summary()

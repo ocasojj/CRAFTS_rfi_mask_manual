@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
+import copy
 import hashlib
 import json
 from pathlib import Path
@@ -60,6 +61,17 @@ class PolarizationMask:
     boxes: list[dict[str, list[float] | list[int]]] = field(default_factory=list)
 
 
+REGION_FIELDS = ("frequency_ranges_mhz", "time_ranges_records", "boxes")
+
+
+@dataclass
+class SharedRegion:
+    pol: int
+    kind: str
+    geometry: list | dict
+    excluded_beams: list[str]
+
+
 @dataclass
 class MaskDocument:
     scan_name: str
@@ -85,6 +97,9 @@ class MaskDocument:
     frequency_unit: str = "MHz"
     time_unit: str = "record"
     interval_convention: str = "frequency closed; record intervals half-open [start, stop)"
+
+    shared_regions: list[SharedRegion] = field(default_factory=list)
+    beam_quality_labels: dict[str, int] = field(default_factory=dict)
 
     @classmethod
     def empty(cls, group: TodGroup) -> "MaskDocument":
@@ -265,17 +280,59 @@ def normalize_document(document: MaskDocument) -> MaskDocument:
             )
         )
     document.beam_polarizations = normalized_beams
-    document.authoring_scope_schema = AUTHORING_SCOPE_SCHEMA
+    for beam, grade in document.beam_quality_labels.items():
+        if beam not in EXPECTED_BEAMS or type(grade) is not int or grade not in (0, 1, 2):
+            raise ValueError(f"Invalid beam quality label: {beam}={grade}")
+    for r in document.shared_regions:
+        if (r.pol not in (0, 1) or r.kind not in REGION_FIELDS
+                or not r.excluded_beams or set(r.excluded_beams) - set(EXPECTED_BEAMS)):
+            raise ValueError("Invalid shared region")
+        r.excluded_beams = sorted(set(r.excluded_beams))
+    document.authoring_scope_schema = ("global-with-beam-exceptions-v2"
+                                       if document.shared_regions else AUTHORING_SCOPE_SCHEMA)
     return document
+
+
+def beam_layers_for(document: MaskDocument, beam: str) -> list[PolarizationMask]:
+    layers = document.beam_polarizations.get(beam, [PolarizationMask(), PolarizationMask()])
+    if document.shared_regions:
+        layers = copy.deepcopy(layers)
+        for r in document.shared_regions:
+            if beam not in r.excluded_beams:
+                getattr(layers[r.pol], r.kind).append(r.geometry)
+    return layers
+
+
+def legacy_projection(document: MaskDocument) -> MaskDocument:
+    """Keep exceptions effective even in editors with no exception support."""
+    result = copy.deepcopy(document)
+    for beam in set(document.beam_files) | set(document.beam_polarizations):
+        result.beam_polarizations[beam] = copy.deepcopy(beam_layers_for(document, beam))
+    result.shared_regions = []
+    result.beam_quality_labels = {}
+    return normalize_document(result)
+
+
+def extension_path(path: Path, digest: str) -> Path:
+    # A legacy editor rewriting the JSON must never revive stale exceptions.
+    return path.with_name(f"{path.stem}.{digest}.review")
 
 
 def save_mask_document(path: str | Path, document: MaskDocument) -> None:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    document.saved_at_utc = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    document.saved_at_utc = datetime.now(timezone.utc).isoformat(timespec="microseconds")
     normalize_document(document)
     temporary = path.with_suffix(path.suffix + ".tmp")
-    temporary.write_text(json.dumps(asdict(document), indent=2) + "\n", encoding="utf-8")
+    payload = asdict(legacy_projection(document))
+    del payload["beam_quality_labels"], payload["shared_regions"]
+    encoded = (json.dumps(payload, indent=2) + "\n").encode()
+    if document.shared_regions or document.beam_quality_labels:
+        extra = extension_path(path, hashlib.sha256(encoded).hexdigest())
+        draft = extra.with_suffix(".tmp")
+        draft.write_text(json.dumps(asdict(document), indent=2) + "\n", encoding="utf-8")
+        draft.replace(extra)
+    temporary.write_bytes(encoded)
     temporary.replace(path)
 
 
@@ -283,7 +340,9 @@ def load_mask_document(path: str | Path, group: TodGroup) -> MaskDocument:
     path = Path(path)
     if not path.exists():
         return MaskDocument.empty(group)
-    values = json.loads(path.read_text(encoding="utf-8"))
+    raw = path.read_bytes()
+    extra = extension_path(path, hashlib.sha256(raw).hexdigest())
+    values = json.loads(extra.read_bytes() if extra.is_file() else raw)
     if values.get("format") != MASK_FORMAT:
         raise ValueError(f"Unsupported mask format in {path}: {values.get('format')!r}")
     polarizations = [PolarizationMask(**item) for item in values.pop("polarizations", [])]
@@ -294,6 +353,7 @@ def load_mask_document(path: str | Path, group: TodGroup) -> MaskDocument:
     document = MaskDocument(
         polarizations=polarizations,
         beam_polarizations=beam_polarizations,
+        shared_regions=[SharedRegion(**item) for item in values.pop("shared_regions", [])],
         **values,
     )
     if (
@@ -303,6 +363,11 @@ def load_mask_document(path: str | Path, group: TodGroup) -> MaskDocument:
         or document.stage != "T"
     ):
         raise ValueError(f"Mask file {path} does not match {group.key}")
+    if extra.is_file():
+        check = asdict(legacy_projection(document))
+        del check["beam_quality_labels"], check["shared_regions"]
+        if check != json.loads(raw):
+            raise ValueError("人工 mask 扩展文件与主 JSON 不一致，未载入。")
     document.beam_files = {
         item.beam: str(item.path.resolve()) for item in group.files
     }
@@ -572,6 +637,7 @@ def load_beam_averaged_tod_with_auto_masks(
     *,
     require_all_masks: bool = False,
     allow_short_tail: bool = False,
+    manual_layers: dict[str, list[PolarizationMask]] | None = None,
 ) -> BeamAveragedTod:
     """Average 19 beams before/after each beam's science-RFI mask union."""
     frequency, mjd, axes = _validated_axes(group, allow_short_tail)
@@ -612,6 +678,8 @@ def load_beam_averaged_tod_with_auto_masks(
             union |= mask
             available[name] += 1
         union_count[:records] += union
+        private = [_expand_polarization_mask(native_frequency, records, layer)
+                   for layer in (manual_layers or {}).get(item.beam, [])]
 
         with fits.open(item.path, memmap=True) as hdul:
             raw = hdul[hdus[2]].data
@@ -621,6 +689,8 @@ def load_beam_averaged_tod_with_auto_masks(
                 stop = min(start + max(1, int(block_records)), records)
                 block = np.asarray(canonical[start:stop, :, :2], dtype=np.float32)
                 finite = np.isfinite(block)
+                for pol, excluded in enumerate(private):
+                    finite[:, :, pol] &= ~excluded[start:stop]
                 clean = finite & ~union[start:stop]
                 raw_total[start:stop] += np.where(finite, block, 0.0)
                 clean_total[start:stop] += np.where(clean, block, 0.0)
@@ -716,17 +786,18 @@ def _expand_polarization_mask(
     frequency_mhz: np.ndarray,
     ntime: int,
     pol_mask: PolarizationMask,
+    offset: int = 0,
 ) -> np.ndarray:
     mask = np.zeros((ntime, len(frequency_mhz)), dtype=bool)
     for lo, hi in pol_mask.frequency_ranges_mhz:
         mask[:, (frequency_mhz >= lo) & (frequency_mhz <= hi)] = True
     for start, stop in pol_mask.time_ranges_records:
-        mask[max(0, start) : min(ntime, stop), :] = True
+        mask[max(0, start-offset) : max(0, stop-offset), :] = True
     for box in pol_mask.boxes:
         lo, hi = box["frequency_mhz"]
         start, stop = box["records"]
         freq_selection = (frequency_mhz >= lo) & (frequency_mhz <= hi)
-        mask[max(0, int(start)) : min(ntime, int(stop)), freq_selection] = True
+        mask[max(0, int(start)-offset) : max(0, int(stop)-offset), freq_selection] = True
     return mask
 
 
@@ -736,20 +807,18 @@ def build_mask(
     document: MaskDocument,
     polarization: int,
     beam: str | None = None,
+    offset: int = 0,
 ) -> np.ndarray:
     """Expand the global layer, optionally OR-ing one beam-specific layer."""
     if polarization not in (0, 1):
         raise ValueError("polarization must be 0 or 1")
     mask = _expand_polarization_mask(
-        frequency_mhz, ntime, document.polarizations[polarization]
+        frequency_mhz, ntime, document.polarizations[polarization], offset
     )
     if beam is not None:
         beam = str(beam).upper()
-        beam_layers = document.beam_polarizations.get(beam)
-        if beam_layers is not None:
-            mask |= _expand_polarization_mask(
-                frequency_mhz, ntime, beam_layers[polarization]
-            )
+        layer = beam_layers_for(document, beam)[polarization]
+        mask |= _expand_polarization_mask(frequency_mhz, ntime, layer, offset)
     return mask
 
 
@@ -778,13 +847,14 @@ def masked_time_average(
     document: MaskDocument,
     additional_mask: np.ndarray | None = None,
     beam: str | None = None,
+    offset: int = 0,
 ) -> np.ndarray:
     """Average unmasked records for each frequency and polarization.
 
     A fully frequency-masked channel becomes NaN. Time and box masks remove only
     their selected records, so the remaining samples still contribute.
     """
-    return _masked_average(tod, frequency_mhz, document, additional_mask, beam, axis=0)[0]
+    return _masked_average(tod, frequency_mhz, document, additional_mask, beam, axis=0, offset=offset)[0]
 
 
 def masked_frequency_average(
@@ -795,7 +865,12 @@ def masked_frequency_average(
     return _masked_average(tod, frequency_mhz, document, additional_mask, beam, axis=1)
 
 
-def _masked_average(tod, frequency_mhz, document, additional_mask, beam, *, axis):
+def masked_projections(tod, frequency_mhz, document, additional_mask=None, beam=None, *, offset=0):
+    """Spectrum and time profile of one native selection with a shared validity mask."""
+    return _masked_average(tod, frequency_mhz, document, additional_mask, beam, axis=None, offset=offset)
+
+
+def _masked_average(tod, frequency_mhz, document, additional_mask, beam, *, axis, offset=0):
     if tod.ndim != 3 or tod.shape[2] < 2:
         raise ValueError("TOD must have shape (time, frequency, polarization>=2)")
     if tod.shape[1] != len(frequency_mhz):
@@ -803,22 +878,26 @@ def _masked_average(tod, frequency_mhz, document, additional_mask, beam, *, axis
     if additional_mask is not None and additional_mask.shape != tod.shape:
         raise ValueError("additional_mask must match the TOD shape")
 
-    length = len(frequency_mhz) if axis == 0 else tod.shape[0]
-    means = np.full((length, 2), np.nan, dtype=np.float64)
-    counts = np.empty(means.shape, dtype=np.int64)
+    outputs = {}
+    for direction in ((0, 1) if axis is None else (axis,)):
+        shape = (tod.shape[1 - direction], 2)
+        outputs[direction] = np.full(shape, np.nan, dtype=np.float64), np.empty(shape, dtype=np.int64)
     for polarization in (0, 1):
         values = np.asarray(tod[:, :, polarization])
         mask = build_mask(
-            frequency_mhz, tod.shape[0], document, polarization, beam=beam
+            frequency_mhz, tod.shape[0], document, polarization, beam=beam, offset=offset
         )
         valid = np.isfinite(values) & ~mask
         if additional_mask is not None:
             valid &= ~additional_mask[:, :, polarization]
-        count = valid.sum(axis=axis, dtype=np.int64)
-        counts[:, polarization] = count
-        total = np.sum(values, axis=axis, dtype=np.float64, where=valid)
-        np.divide(total, count, out=means[:, polarization], where=count > 0)
-    return means, counts
+        for direction, (means, counts) in outputs.items():
+            count = valid.sum(axis=direction, dtype=np.int64)
+            counts[:, polarization] = count
+            total = np.sum(values, axis=direction, dtype=np.float64, where=valid)
+            np.divide(total, count, out=means[:, polarization], where=count > 0)
+    if axis is None:
+        return outputs[0][0], outputs[1][0], outputs[1][1]
+    return outputs[axis]
 
 
 def _region_counts(polarizations: list[PolarizationMask]) -> dict[str, int]:
@@ -833,7 +912,7 @@ def _region_counts(polarizations: list[PolarizationMask]) -> dict[str, int]:
 
 def mask_document_region_summary(document: MaskDocument) -> dict[str, object]:
     """Count normalized authoring regions without expanding the native grid."""
-    normalized = normalize_document(document)
+    normalized = legacy_projection(document)
     beams = sorted(set(normalized.beam_files) | set(normalized.beam_polarizations))
     return {
         "mean": _region_counts(normalized.polarizations),
@@ -857,8 +936,11 @@ def save_beam_mask_products(
     document: MaskDocument,
     json_path: str | Path,
     native_record_counts: dict[str, int] | None = None,
+    source_path: Path | None = None,
+    progress: Callable[[int], None] | None = None,
 ) -> list[Path]:
     """Write one manual-only, exact-grid mask product for each input beam."""
+    document = legacy_projection(document)
     if native_record_counts is not None:
         if set(native_record_counts) != set(group.beams) or any(
             not 0 < count <= len(mjd) for count in native_record_counts.values()
@@ -873,6 +955,8 @@ def save_beam_mask_products(
     ).astype(np.uint8)
     json_path = Path(json_path).resolve()
     json_sha256 = hashlib.sha256(json_path.read_bytes()).hexdigest()
+    if source_path is not None:
+        json_path = source_path.resolve()
     output_paths = []
     for item in group.files:
         records = len(mjd) if native_record_counts is None else native_record_counts[item.beam]
@@ -930,4 +1014,6 @@ def save_beam_mask_products(
             )
         temporary.replace(target)
         output_paths.append(target)
+        if progress:
+            progress(len(output_paths))
     return output_paths

@@ -12,6 +12,9 @@ runtime_smoke/
 *_manual_mask.json
 *_manual_rfi_mask.npz
 .session.lock
+*_manual_mask.*.review
+.review.lock
+.stage-*/
 
 # Private deployment files, local runs and browser artifacts
 /.playwright-cli/

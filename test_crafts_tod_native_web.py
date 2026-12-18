@@ -316,4 +316,5 @@ def test_ui_requires_confirmation_and_lists_scoped_region_counts():
     assert "action:'save_summary'" in html
     assert "每个最终 mask = Mean 公共层 ∪ 对应 beam 专属层" in html
     assert "$('#confirmSave').onclick" in html
-    assert "action({action:'save'})" in html
+    assert "action({action:'save',...review.saveScope})" in html
+    assert "review.saveScope=selectionContext()" in html

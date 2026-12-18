@@ -970,3 +970,179 @@ test('profile readouts reject a previous mask or beam, and display zero valid ch
   h.app.state.mask_epoch++;assert.equal(h.fn('bandData')(),null);
   h.app.state.mask_epoch=0;h.app.state.view_mode='single';assert.equal(h.fn('bandData')(),null);
 });
+
+test('review clock is opt-in, pauses while hidden, and remembers the display switch', () => {
+  const storage = new Map(), h=makeHarness(storage), t=h.elements.get('showTimer');
+  const sync=()=>h.fn('syncReview')(h.app.state,false,false);
+  sync();h.advance(1000);sync();
+  assert.equal(h.run('review.fileTime'),0);
+  assert.equal(h.elements.get('reviewTime').hidden,true);
+  t.checked=true;t.onchange();h.advance(1000);sync();
+  assert.equal(h.run('review.fileTime'),1);
+  assert.equal(makeHarness(storage).elements.get('reviewTime').hidden,false);
+  t.checked=false;t.onchange();h.advance(1000);sync();
+  assert.equal(h.run('review.fileTime'),1);
+  assert.equal(makeHarness(storage).elements.get('reviewTime').hidden,true);
+});
+
+test('inspection restricts spectrum edits to both dimensions, even for reverse drags', async () => {
+  const h=makeHarness(),c=h.elements.get('spectrum');
+  h.run('review.range={r0:10,r1:21,c0:200,c1:251};app.spectrumData={inspection:[],inspectKey:inspectKey(),content_revision:0,apply_auto:true}');
+  const point=i=>({clientX:62+i,clientY:70});
+  await c.fire('pointerdown',point(261));
+  await c.fire('pointerup',point(189));
+  const edits=h.requests.filter(r=>r.url.pathname==='/api/action');
+  assert.equal(edits.length,1);
+  const edit=JSON.parse(edits[0].options.body);
+  assert.equal(edit.mode,'box');
+  assert.equal(edit.both,true);
+  assert.deepEqual(edit.cells,{c0:200,c1:251,r0:10,r1:21});
+});
+
+test('spectrum inspection outside the selected channels cannot submit a global mask',async()=>{
+  const h=makeHarness(),c=h.elements.get('spectrum');
+  h.run('review.range={r0:10,r1:21,c0:200,c1:251};app.spectrumData={inspection:[],inspectKey:inspectKey(),content_revision:0,apply_auto:true}');
+  await c.fire('pointerdown',{clientX:105,clientY:60});
+  await c.fire('pointerup',{clientX:132,clientY:60});
+  assert.equal(h.requests.length,0);
+});
+
+test('median subtraction keeps gaps, independent baselines and immutable source arrays',()=>{
+  const h=makeHarness(),curve=[4,8,null,12];
+  assert.equal(h.fn('displayCurve')(curve),curve);
+  h.elements.get('median').checked=true;
+  assert.deepEqual(plain(h.fn('displayCurve')(curve)),[-4,0,null,4]);
+  assert.deepEqual(plain(h.fn('displayCurve')([100,104,null,108])),[-4,0,null,4]);
+  assert.deepEqual(curve,[4,8,null,12]);
+});
+
+test('jumping to an nfile uses the existing unsaved-edit dialog with the exact target',()=>{
+  const h=makeHarness();h.app.state.dirty=true;
+  h.fn('requestNavigation')('jump',1);
+  assert.equal(h.app.navigationIntent.target_index,1);
+  assert.equal(h.elements.get('navigateConfirm').hidden,false);
+  assert.equal(h.requests.length,0);
+});
+
+test('E selects and moves only, D changes tool and requires a real drag before deletion',async()=>{
+  const h=makeHarness(), c=h.elements.get('pol0'), a=h.at(1040,50);
+  h.app.state.document.polarizations[0].frequency_ranges_mhz=[[1030,1050]];
+  h.keyDown('e');
+  await c.fire('pointerdown',a);await c.fire('pointerup',a);
+  assert.equal(h.run('review.picked.scope'),'global');
+  assert.equal(h.elements.has('deleteRegion'),false);
+  h.keyDown('Delete');h.keyDown('Backspace');
+  h.keyDown('d');
+  assert.equal(h.app.mode,'delete');assert.equal(h.run('review.picked'),null);
+  await c.fire('pointerdown',a);await c.fire('pointerup',a);
+  await c.fire('pointerdown',a);await c.fire('pointerup',h.at(1040.1,50));
+  assert.equal(h.requests.length,0);
+  await c.fire('pointerdown',a);h.keyDown('p');await c.fire('pointerup',h.at(1047,53));
+  assert.equal(h.requests.length,1);
+  const edit=JSON.parse(h.requests[0].options.body);
+  assert.equal(edit.mode,'delete');assert.equal(edit.both,true);
+});
+
+test('E drag emits a single grid-aligned move and never dispatches a delete',async()=>{
+  const h=makeHarness(), c=h.elements.get('pol0');
+  h.app.state.document.polarizations[0].boxes=[{frequency_mhz:[1030,1050],records:[10,70]}];
+  h.keyDown('e');await c.fire('pointerdown',h.at(1040,50.3));
+  await c.fire('pointerup',h.at(1041,55.3));
+  assert.equal(h.requests.length,1);
+  const edit=JSON.parse(h.requests[0].options.body);
+  assert.equal(edit.operation,'move');assert.equal(edit.dx,10);assert.equal(edit.dy,5);
+  assert.equal(edit.scope,'global');
+});
+
+test('local time profile uses selected channels and absolute Record indices with optional full-band reference',()=>{
+  const h=makeHarness();
+  h.run(`review.range={c0:10,c1:14,r0:22,r1:24};
+  app.spectrumData={group_key:app.state.group.key,view_mode:'mean',apply_auto:true,updating:false,content_revision:0,
+    band_profile:{mean_k:[Array(200).fill(20),Array(200).fill(21)],valid_channels:[Array(200).fill(1001),Array(200).fill(1001)],total_channels:1001},
+    inspection:[],inspectKey:inspectKey(),inspect_profile:{first_record:22,total_channels:4,
+      mean_k:[[25,null],[17,19]],valid_channels:[[3,0],[4,4]]}}`);
+  h.elements.get('compareAll').checked=true;
+  h.fn('paintBand')(0);
+  assert.equal(h.run('band.cache[0].lines.length'),2);
+  assert.match(h.fn('bandSummary')(0,22),/选区 25\.0000 K.*3\/4/);
+  assert.match(h.fn('bandSummary')(0,23),/无有效值.*0\/4/);
+  assert.match(h.fn('bandSummary')(0,24),/全频带 20\.0000 K/);
+  h.elements.get('compareAll').checked=false;h.fn('paintBand')(0);
+  assert.equal(h.run('band.cache[0].lines.length'),1);
+  assert.match(h.fn('bandSummary')(1,24),/选区外/);
+  h.app.state.mask_epoch++;
+  assert.equal(h.fn('selectedProfile')(),null);
+  assert.equal(h.requests.length,0);
+});
+
+function localProfileHarness() {
+  const h=makeHarness();
+  primeBand(h);
+  h.run(`app.mode='inspect';review.range={r0:30,r1:61,c0:100,c1:120};
+    Object.assign(app.spectrumData,{inspection:[],inspectKey:inspectKey(),
+      inspect_profile:{mean_k:[Array(31).fill(22),Array(31).fill(23)],first_record:30,
+        valid_channels:[Array(31).fill(20),Array(31).fill(20)],total_channels:20}})`);
+  return h;
+}
+
+test('inspection time drag clips to the box and respects the panel and live P shortcut',async()=>{
+  for(const dual of [false,true]){
+    const h=localProfileHarness(),c=h.elements.get('band1');
+    const at=r=>({clientX:80,clientY:23+(200-r-.5)*1.5});
+    await c.fire('pointerdown',at(75));
+    if(dual)h.keyDown('p');
+    await c.fire('pointermove',at(52));
+    const box={c0:100,c1:120,r0:52,r1:61};
+    assert.deepEqual(plain(h.fn('selectedCells')()),box);
+    await c.fire('pointerup',at(52));
+    const edits=h.requests.filter(r=>r.url.pathname==='/api/action');
+    assert.equal(edits.length,1);
+    const edit=JSON.parse(edits[0].options.body);
+    assert.deepEqual(edit.cells,box);
+    assert.deepEqual(edit.inspection_bounds,{r0:30,r1:61,c0:100,c1:120});
+    assert.deepEqual([edit.mode,edit.pol,edit.both],['box',1,dual]);
+  }
+});
+
+test('outside and stale time drags never write, Escape restores full-band time marking',async()=>{
+  const h=localProfileHarness(),c=h.elements.get('band0');
+  const at=r=>({clientX:80,clientY:23+(200-r-.5)*1.5});
+  await c.fire('pointerdown',at(61));await c.fire('pointerup',at(98));
+  await c.fire('pointerdown',at(32));h.run('review.range={...review.range}');await c.fire('pointerup',at(55));
+  assert.equal(h.requests.filter(r=>r.url.pathname==='/api/action').length,0);
+  h.keyDown('Escape');
+  assert.equal(h.run('review.range'),null);
+  assert.equal(h.app.mode,'frequency');
+  await c.fire('pointerdown',at(61));await c.fire('pointerup',at(98));
+  const edit=JSON.parse(h.requests.find(r=>r.url.pathname==='/api/action').options.body);
+  assert.equal(edit.mode,'time');assert.equal(edit.inspection_bounds,undefined);
+  assert.deepEqual(edit.cells,{c0:0,c1:1001,r0:61,r1:99});
+});
+
+test('an active inspection does not limit waterfall tools',async()=>{
+  const h=localProfileHarness(),c=h.elements.get('pol0');
+  h.keyDown('t');await c.fire('pointerdown',h.at(1050,80));await c.fire('pointerup',h.at(1050,95));
+  const edit=JSON.parse(h.requests.find(r=>r.url.pathname==='/api/action').options.body);
+  assert.equal(edit.mode,'time');assert.equal(edit.inspection_bounds,undefined);
+  assert.deepEqual(edit.cells,{c0:0,c1:1001,r0:80,r1:96});
+});
+
+test('legacy custom shortcuts take priority over new W/E/M defaults without rewriting storage',()=>{
+  const base=makeHarness();
+  const original=plain(base.run('keyBindings'));
+  for(const id of ['inspect','select','manual'])delete original[id];
+  Object.assign(original,{frequency:'d',delete:'w',undo:'q',box:'c',both:'a',applyAuto:'o',
+    viewBack:'e',contrast:'m',pan:'',save:'Shift+s'});
+  const key='crafts.shortcuts.v1',raw=JSON.stringify(original),store=new Map([[key,raw]]);
+  const h=makeHarness(store);
+  const loaded=plain(h.run('keyBindings'));
+  assert.deepEqual(loaded,{...original,inspect:'',select:'',manual:''});
+  assert.equal(store.get(key),raw);
+  h.keyDown('w');assert.equal(h.app.mode,'delete');
+  assert.equal(h.elements.get('key-frequency').textContent,'D');
+  assert.equal(h.elements.get('key-inspect').hidden,true);
+  assert.ok(h.fn('setShortcutBinding')('inspect','i'));
+  const after=makeHarness(store);
+  assert.equal(after.run('keyBindings.inspect'),'i');
+  assert.equal(after.run('keyBindings.delete'),'w');
+});
